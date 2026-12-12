@@ -1,0 +1,82 @@
+{
+  "name": "ourplace",
+  "version": "1.0.0",
+  "description": "Приватная комната для звонков и совместного просмотра",
+  "scripts": {
+    "dev": "vite",
+    "local": "node scripts/local.mjs",
+    "demo": "vite --mode demo",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-transform-types --test tests/unit.test.mjs tests/worker.test.mjs tests/worker-api.test.mjs",
+    "emulators": "firebase emulators:start --only auth,database --project demo-ourplace",
+    "seed": "node scripts/seed.mjs",
+    "test:media": "node --experimental-transform-types --test tests/media.test.mjs tests/large-media.test.mjs",
+    "test:rules": "firebase emulators:exec --only database --project demo-ourplace-rules --config firebase.rules-test.json \"node --test tests/rules.test.mjs\"",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:pages": "node scripts/pages-check.mjs",
+    "vapid": "node scripts/vapid.mjs",
+    "test:soak": "node scripts/e2e.mjs --long",
+    "media:sample": "node scripts/media.mjs",
+    "media:prepare": "node scripts/prepare.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NONAME-12/OurPlace.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/NONAME-12/OurPlace/issues"
+  },
+  "homepage": "https://github.com/NONAME-12/OurPlace#readme",
+  "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "firebase": "^13.5.0",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.90.0",
+    "mp4box": "2.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/youtube": "^0.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "eslint": "^9.39.5",
+    "firebase-tools": "^15.39.0",
+    "globals": "^17.15.0",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^7.3.8",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24.12 <25"
+  },
+  "overrides": {
+    "firebase-tools": {
+      "tar": "8.1.8",
+      "re2": "1.27.2",
+      "glob@^10": "14.0.6",
+      "gaxios@6": {
+        "uuid": "11.1.1"
+      },
+      "@google-cloud/pubsub": {
+        "@opentelemetry/core": "2.8.0"
+      }
+    }
+  }
+}

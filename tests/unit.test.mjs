@@ -1,0 +1,73 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ahead,
+  correction,
+  expected,
+  inviteStatus,
+  leader,
+  parseSource,
+  partner,
+  ttl,
+} from '../src/core/model.ts'
+import { Assembly, pack, validHead, validManifest, MAX_SEGMENT } from '../src/media/protocol.ts'
+test('Ровно два разрешенных UID и выбор владельца медиаконтроллера', () => {
+  assert.equal(partner({ alice: true, bob: true }, 'alice'), 'bob')
+  for (const list of [{ alice: true }, { alice: true, bob: true, c: true }, {}])
+    assert.equal(partner(list, 'alice'), undefined)
+  assert.equal(partner({ alice: true, bob: true }, 'third'), undefined)
+  assert.equal(leader({ b: { since: 1 }, a: { since: 1 }, c: { since: 3 } }), 'a')
+})
+test('Непрерывный запас учитывает дыры и точку перемотки', () => {
+  const ranges = { length: 2, start: (i) => [0, 52][i], end: (i) => [12, 70][i] }
+  assert.equal(ahead(ranges, 9), 3)
+  assert.equal(ahead(ranges, 20), 0)
+  assert.equal(ahead(ranges, 55), 15)
+})
+test('Часы и пороги коррекции', () => {
+  const state = { pos: 5, at: 2000, paused: false }
+  assert.equal(expected(state, 1000), 5)
+  assert.equal(expected(state, 3500), 6.5)
+  assert.equal(expected({ ...state, paused: true }, 8000), 5)
+  assert.deepEqual([0.1, -0.3, 0.8, 1.1].map(correction), [1, 0.97, 1.03, 'seek'])
+})
+test('Истечение приглашения сохраняет принятый ответ', () => {
+  assert.equal(inviteStatus({ at: 100, status: 'pending' }, 100 + ttl - 1), 'pending')
+  assert.equal(inviteStatus({ at: 100, status: 'pending' }, 100 + ttl), 'expired')
+  assert.equal(inviteStatus({ at: 100, status: 'accepted' }, 100 + ttl), 'accepted')
+})
+test('YouTube и прямые HTTPS-ссылки', () => {
+  const id = 'abcdefghij1'
+  for (const url of [
+    'https://youtu.be/' + id,
+    'https://youtube.com/watch?v=' + id,
+    'https://www.youtube.com/shorts/' + id,
+    'https://youtube.com/embed/' + id,
+  ])
+    assert.equal(parseSource(url, true), id)
+  for (const url of [
+    'http://youtube.com/watch?v=' + id,
+    'https://video.example/watch?v=' + id,
+    'https://youtu.be/bad',
+  ])
+    assert.throws(() => parseSource(url, true))
+  assert.equal(parseSource('https://media.example/a.mp4', false), 'https://media.example/a.mp4')
+})
+test('Фрагмент собирается по смещениям в пределах поколения', () => {
+  const h = { gen: 7, seq: 3, track: 1, size: 4, start: 2, end: 4, init: false },
+    a = new Assembly(h)
+  assert.equal(a.append(pack(6, 3, 0, new Uint8Array([1, 2]))), false)
+  assert.equal(a.append(pack(7, 3, 0, new Uint8Array([4, 8]))), false)
+  assert.throws(() => a.append(pack(7, 3, 0, new Uint8Array([4, 8]))))
+  assert.equal(a.append(pack(7, 3, 2, new Uint8Array([15, 16]))), true)
+  assert.deepEqual([...a.bytes], [4, 8, 15, 16])
+  assert.equal(validHead({ ...h, size: MAX_SEGMENT + 1 }), false)
+  assert.equal(
+    validManifest({
+      duration: 10,
+      size: 200,
+      tracks: [{ id: 1, mime: 'video/mp4; codecs="avc1.640020"' }],
+    }),
+    true,
+  )
+})

@@ -1,0 +1,11 @@
+name = "ourplace-private"
+main = "index.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+[vars]
+ENABLE_TURN = "false"
+ALLOWED_ORIGINS = "https://YOUR-ACCOUNT.github.io"
+FIREBASE_PROJECT_ID = "YOUR-PROJECT"
+FIREBASE_DATABASE_URL = "https://YOUR-DATABASE.firebaseio.com"
+VAPID_SUBJECT = "mailto:owner@example.invalid"
+VAPID_PUBLIC_KEY = ""
