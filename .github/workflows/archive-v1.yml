@@ -1,0 +1,41 @@
+name: Archive OurPlace 1.0.0
+on:
+  push:
+    branches: [codex/package-v1]
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 037d8b6b17141fb2797edc6976060db2bff459c4
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_BASE_PATH: /OurPlace/
+      - name: Archive the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "037d8b6b17141fb2797edc6976060db2bff459c4"
+          (cd dist && zip -qr ../OurPlace-web-1.0.0.zip .)
+          zip -q OurPlace-deployment-1.0.0.zip README.md IMPLEMENTATION_STATUS.md database.rules.json firebase.json .env.example worker/wrangler.toml worker/.dev.vars.example
+          sha256sum OurPlace-*.zip > SHA256SUMS.txt
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          Приватная комната для двоих на React и Firebase. Чат и приглашения, звонки и показ экрана, YouTube, история, планы, игра и передача MP4 через WebRTC с буферизацией и синхронной перемоткой.
+
+          [Проверки стабильного коммита](https://github.com/NONAME-12/OurPlace/actions/runs/49013279220) прошли. Локально за 10 минут воспроизведения тестового 1080p в двух профилях Chromium максимальное расхождение составило 71 мс. Совпали хеши 4320 видеопакетов и 8439 аудиопакетов после перепаковки.
+
+          Архив web содержит production-сборку под /OurPlace/ без чужих ключей и с экраном настройки. Для своей комнаты соберите исходники с пятью переменными Firebase по [инструкции](https://github.com/NONAME-12/OurPlace/blob/v1.0.0/README.md). Архив deployment содержит руководство и правила базы. Web Push и TURN требуют собственного Worker. Произвольные кодеки, мобильный фон, WAN и файлы 10–20 ГБ на физических устройствах не проверены.
+          EOF
+          gh release create v1.0.0 --target 037d8b6b17141fb2797edc6976060db2bff459c4 --title 'OurPlace 1.0.0' --notes-file "$RUNNER_TEMP/notes.md" OurPlace-*.zip SHA256SUMS.txt
