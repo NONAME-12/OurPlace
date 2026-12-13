@@ -62,22 +62,53 @@ struct Provider: TimelineProvider {
 struct RoomView: View {
     let entry: Entry
     private let surface = LinearGradient(colors: [Color(red:0.25,green:0.15,blue:0.23),Color(red:0.11,green:0.09,blue:0.15)], startPoint:.topLeading,endPoint:.bottomTrailing)
-    private var content: some View {
-        VStack(alignment:.leading,spacing:4) {
-            Text("OurPlace   " + (entry.snapshot?.avatar ?? "✦") + " " + (entry.snapshot?.name ?? ""))
-                .font(.caption.bold()).foregroundColor(.pink).lineLimit(1)
-            Spacer(minLength: 2)
-            Text(entry.snapshot?.state ?? "Подключите виджет в настройках").font(.headline).lineLimit(2)
-            if let value = entry.snapshot {
-                if !value.status.isEmpty { Text(value.status).font(.caption).lineLimit(2) }
-                Spacer(minLength: 1)
-                let date = Date(timeIntervalSince1970: value.at/1000)
-                Text("На " + date.formatted(.dateTime.day().month().hour().minute()) +
-                     (value.since > 0 ? " · " + String(Int(max(0,value.at-value.since)/60000)) + " мин" : ""))
-                    .foregroundColor(.white.opacity(0.72)).font(.caption2).lineLimit(2)
+    private var heading: String {
+        guard let value = entry.snapshot else { return "OurPlace   ✦" }
+        return "OurPlace   \(value.avatar) \(value.name)"
+    }
+
+    private var label: String {
+        entry.snapshot?.state ?? "Подключите виджет в настройках"
+    }
+
+    private func caption(_ value: Snapshot) -> String {
+        let date = Date(timeIntervalSince1970: value.at / 1000.0)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM HH:mm"
+        let timestamp = "На " + formatter.string(from:date)
+        guard value.since > 0 else { return timestamp }
+        let elapsed: Double = Swift.max(0.0, value.at - value.since)
+        let minutes = Int(elapsed / 60000.0)
+        return "\(timestamp) · \(minutes) мин"
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let value = entry.snapshot {
+            if !value.status.isEmpty {
+                Text(verbatim: value.status).font(Font.caption).lineLimit(2)
             }
-        }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading).foregroundColor(.white)
-         .widgetURL(URL(string:"ourplace://room")).privacySensitive()
+            Spacer(minLength: 1)
+            Text(verbatim: caption(value))
+                .foregroundColor(Color.white.opacity(0.72))
+                .font(Font.caption2)
+                .lineLimit(2)
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: heading)
+                .font(Font.caption.bold())
+                .foregroundColor(Color.pink)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(verbatim: label).font(Font.headline).lineLimit(2)
+            detail
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundColor(Color.white)
+        .widgetURL(URL(string: "ourplace://room"))
+        .privacySensitive()
     }
     var body: some View {
         if #available(iOS 17.0, *) { content.containerBackground(for: .widget) {surface} }
