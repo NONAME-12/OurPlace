@@ -30,12 +30,12 @@ jobs:
         working-directory: android
       - run: |
           mkdir stage
-          cp android/app/build/outputs/apk/debug/app-debug.apk stage/OurPlace-2.0.0-beta.1.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk stage/OurPlace-2.0.0-rc.1.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify stage/*.apk
           npm run build
-          (cd dist && zip -qr ../stage/OurPlace-web-2.0.0-beta.1.zip .)
+          (cd dist && zip -qr ../stage/OurPlace-web-2.0.0-rc.1.zip .)
           cp widgets/OurPlace.js stage/
-          zip -qr stage/OurPlace-guide-2.0.0-beta.1.zip README.md IMPLEMENTATION_STATUS.md CHANGELOG.md docs database.rules.json firebase.json .env.example worker/wrangler.toml LICENSE
+          zip -qr stage/OurPlace-guide-2.0.0-rc.1.zip README.md IMPLEMENTATION_STATUS.md CHANGELOG.md docs database.rules.json firebase.json .env.example worker/wrangler.toml LICENSE
         env:
           VITE_BASE_PATH: /OurPlace/
       - uses: actions/upload-artifact@v4
@@ -57,11 +57,11 @@ jobs:
       - run: npm run host:build
       - run: npm run host:check
       - name: Pack portable EXE and runtime
-        run: 7z a -tzip -mx=5 OurPlace-Host-Windows-x64-2.0.0-beta.1.zip ".\release\OurPlace Host-win32-x64"
+        run: 7z a -tzip -mx=5 OurPlace-Host-Windows-x64-2.0.0-rc.1.zip ".\release\OurPlace Host-win32-x64"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-host
-          path: OurPlace-Host-Windows-x64-2.0.0-beta.1.zip
+          path: OurPlace-Host-Windows-x64-2.0.0-rc.1.zip
           retention-days: 7
           if-no-files-found: error
   ios:
@@ -90,9 +90,9 @@ jobs:
           }
           tail -3 "$RUNNER_TEMP/ourplace-ios.log"
           test -d .local/derived/Build/Products/Debug-iphonesimulator/App.app/PlugIns/Presence.appex
-  beta:
+  candidate:
     needs: [verify, android, windows, ios]
-    if: github.event_name == 'push' && github.repository == 'NONAME-12/OurPlace' && contains(github.event.head_commit.message, '[package beta.1]')
+    if: github.event_name == 'push' && github.repository == 'NONAME-12/OurPlace' && contains(github.event.head_commit.message, '[package rc.1]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,8 +109,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          tag=v2.0.0-beta.1
+          tag=v2.0.0-rc.1
           if git show-ref --verify --quiet "refs/tags/$tag"; then echo "Existing tag, no changes"; exit 1; fi
           cd stage
           sha256sum *.apk *.zip *.js > SHA256SUMS.txt
-          gh release create "$tag" --target "$GITHUB_SHA" --title 'OurPlace 2.0.0-beta.1' --prerelease --notes-file ../docs/RELEASE.md *.apk *.zip *.js SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --title 'OurPlace 2.0.0-rc.1' --prerelease --notes-file ../docs/RELEASE.md *.apk *.zip *.js SHA256SUMS.txt
