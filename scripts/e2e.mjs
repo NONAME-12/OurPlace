@@ -16,7 +16,11 @@ if (process.argv.includes('--suite')) {
   run([
     'node_modules/@playwright/test/cli.js',
     'test',
-    ...(process.env.OURPLACE_GREP ? ['-g',process.env.OURPLACE_GREP] : process.env.OURPLACE_SOAK ? ['-g', 'T09'] : ['--grep-invert', 'T09']),
+    ...(process.env.OURPLACE_GREP
+      ? ['-g', process.env.OURPLACE_GREP]
+      : process.env.OURPLACE_SOAK
+        ? ['-g', 'T09']
+        : ['--grep-invert', 'T09']),
   ])
 } else {
   if (

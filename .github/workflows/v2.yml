@@ -1,0 +1,111 @@
+name: OurPlace 2 • Platforms
+on:
+  push:
+    branches: [develop/v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm run build
+      - run: npx cap sync android
+      - run: ./gradlew :app:assembleDebug --max-workers=3
+        working-directory: android
+      - run: |
+          mkdir stage
+          cp android/app/build/outputs/apk/debug/app-debug.apk stage/OurPlace-2.0.0-beta.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify stage/*.apk
+          npm run build
+          (cd dist && zip -qr ../stage/OurPlace-web-2.0.0-beta.1.zip .)
+          cp widgets/OurPlace.js stage/
+          zip -qr stage/OurPlace-guide-2.0.0-beta.1.zip README.md IMPLEMENTATION_STATUS.md CHANGELOG.md docs database.rules.json firebase.json .env.example worker/wrangler.toml LICENSE
+        env:
+          VITE_BASE_PATH: /OurPlace/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-android
+          path: stage/*
+          retention-days: 7
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run host:build
+      - run: npm run host:check
+      - name: Pack portable EXE and runtime
+        run: 7z a -tzip -mx=5 OurPlace-Host-Windows-x64-2.0.0-beta.1.zip ".\release\OurPlace Host-win32-x64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-host
+          path: OurPlace-Host-Windows-x64-2.0.0-beta.1.zip
+          retention-days: 7
+          if-no-files-found: error
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Attach WidgetKit extension
+        run: |
+          if ! ruby -rxcodeproj -e "puts Xcodeproj::VERSION"; then gem install --user-install xcodeproj --no-document; fi
+          ruby ios/App/add-widget.rb
+      - name: Compile iOS client and widget for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/derived CODE_SIGNING_ALLOWED=NO build | tail -100
+          test -d .local/derived/Build/Products/Debug-iphonesimulator/App.app/PlugIns/Presence.appex
+  beta:
+    needs: [verify, android, windows, ios]
+    if: github.event_name == 'push' && github.repository == 'NONAME-12/OurPlace' && contains(github.event.head_commit.message, '[package beta.1]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: stage
+          merge-multiple: true
+      - name: Create a new pre-release only after checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=v2.0.0-beta.1
+          if git show-ref --verify --quiet "refs/tags/$tag"; then echo "Existing tag, no changes"; exit 1; fi
+          cd stage
+          sha256sum *.apk *.zip *.js > SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --title 'OurPlace 2.0.0-beta.1' --prerelease --notes-file ../docs/RELEASE.md *.apk *.zip *.js SHA256SUMS.txt
