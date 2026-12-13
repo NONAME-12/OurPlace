@@ -31,23 +31,45 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) =>
   event.waitUntil(
     (async () => {
-      const id = event.data?.json()?.id
+      const { id, kind = 'invite' } = event.data?.json() || {}
+      const titles = {
+        invite: 'Приглашение в комнату',
+        chat: 'Новое сообщение',
+        arrival: 'Партнёр вошёл в комнату',
+        departure: 'Партнёр вышел',
+        waiting: 'Партнёр ждёт вас',
+        plan: 'Скоро встреча',
+      }
+      if (!Object.hasOwn(titles, kind)) return
       if (!/^[\w-]{16,80}$/.test(id)) return
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       if (windows.some((w) => w.visibilityState === 'visible' && w.url.startsWith(root))) return
-      await self.registration.showNotification('Приглашение в комнату', {
-        body: 'Откройте приложение, чтобы ответить.',
+      await self.registration.showNotification(titles[kind], {
+        body: 'Открыть OurPlace',
         icon: new URL('icon-192.png', root).href,
-        tag: id,
-        data: { id },
+        tag: kind === 'invite' ? id : kind,
+        data: {
+          id,
+          to:
+            kind === 'invite'
+              ? ''
+              : kind === 'plan'
+                ? '/plans'
+                : kind === 'chat'
+                  ? '/home?chat=1'
+                  : '/home',
+        },
       })
     })(),
   ),
 )
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const to=event.notification.data?.to
-  if(['/plans','/home','/home?chat=1'].includes(to)){event.waitUntil(self.clients.openWindow(root+'#'+to));return}
+  const to = event.notification.data?.to
+  if (['/plans', '/home', '/home?chat=1'].includes(to)) {
+    event.waitUntil(self.clients.openWindow(root + '#' + to))
+    return
+  }
   const id = event.notification.data?.id
   if (!/^[\w-]{16,80}$/.test(id)) return
   const url = root + '#/invites/' + id

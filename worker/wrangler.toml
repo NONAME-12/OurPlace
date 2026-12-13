@@ -4,8 +4,14 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 [vars]
 ENABLE_TURN = "false"
+ENABLE_FCM = "false"
+APNS_SANDBOX = "true"
+APNS_BUNDLE_ID = "app.ourplace.together"
 ALLOWED_ORIGINS = "https://YOUR-ACCOUNT.github.io"
 FIREBASE_PROJECT_ID = "YOUR-PROJECT"
 FIREBASE_DATABASE_URL = "https://YOUR-DATABASE.firebaseio.com"
 VAPID_SUBJECT = "mailto:owner@example.invalid"
 VAPID_PUBLIC_KEY = ""
+# Optional. Uncomment both lines for server-side reminders.
+# [triggers]
+# crons = ["*/15 * * * *"]

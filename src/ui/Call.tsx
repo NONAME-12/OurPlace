@@ -51,20 +51,26 @@ function Level({ r }: { r: Room }) {
     source.connect(analyser)
     analyser.fftSize = 256
     const a = new Uint8Array(256)
-    let lastVoice=0
+    let lastVoice = 0
     const timer = setInterval(() => {
       analyser.getByteTimeDomainData(a)
       let sum = 0
       for (const n of a) sum += ((n - 128) / 128) ** 2
-      const level=Math.min(1,Math.sqrt(sum / a.length)*4)
+      const level = Math.min(1, Math.sqrt(sum / a.length) * 4)
       setLevel(level)
-      if(level>0.14)lastVoice=Date.now()
-      const speaking=Date.now()-lastVoice<800
-      if(r.flags.speaking!==speaking){r.flags.speaking=speaking;r.publishFlags()}
+      if (level > 0.14) lastVoice = Date.now()
+      const speaking = Date.now() - lastVoice < 800
+      if (r.flags.speaking !== speaking) {
+        r.flags.speaking = speaking
+        r.publishFlags()
+      }
     }, 150)
     return () => {
       clearInterval(timer)
-      if(r.flags.speaking){r.flags.speaking=false;r.publishFlags()}
+      if (r.flags.speaking) {
+        r.flags.speaking = false
+        r.publishFlags()
+      }
       source.disconnect()
       void ctx.close()
     }
@@ -101,7 +107,11 @@ export function CallBar({ r }: { r: Room }) {
           <small>
             {r.flags.joined
               ? r.remote?.joined
-                ? (r.voice?.link.stats.state==='connected'?r.remote?.speaking?'Партнёр говорит':'Голос подключён':'Подключение…')
+                ? r.voice?.link.stats.state === 'connected'
+                  ? r.remote?.speaking
+                    ? 'Партнёр говорит'
+                    : 'Голос подключён'
+                  : 'Подключение…'
                 : 'Ожидаем партнера'
               : 'Устройства выключены'}
           </small>
@@ -152,7 +162,7 @@ export function CallBar({ r }: { r: Room }) {
           }}
         >
           {r.flags.joined ? <PhoneOff /> : <Phone />}
-          <span>{r.flags.joined ? 'Выйти' : !r.voiceHere?'Голос сюда':'Войти в комнату'}</span>
+          <span>{r.flags.joined ? 'Выйти' : !r.voiceHere ? 'Голос сюда' : 'Войти в комнату'}</span>
         </button>
       </div>
     </footer>

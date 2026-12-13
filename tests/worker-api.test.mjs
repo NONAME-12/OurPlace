@@ -55,6 +55,7 @@ test('Контроль доступа Worker, подтвержденные UID, 
     '/rooms/main/members': { alice: true, bob: true },
     '/rooms/main/invites/alice': invite,
   }
+  const targets = []
   let pushes = 0,
     turns = 0
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -65,6 +66,8 @@ test('Контроль доступа Worker, подтвержденные UID, 
     if (u.hostname === 'example.firebaseio.com') {
       assert.equal(init.headers.Authorization, 'Bearer temporary')
       const path = u.pathname.slice(0, -5)
+      if (path.startsWith('/workerOnly/widgets/'))
+        return Response.json(values['/workerOnly/widgets']?.[path.split('/').at(-1)] ?? null)
       if (init.method === 'PUT') {
         assert.equal(init.headers['If-Match'], 'etag')
         values[path] = JSON.parse(init.body)
@@ -80,6 +83,21 @@ test('Контроль доступа Worker, подтвержденные UID, 
           { urls: ['turn:turn.example.org:3478'], username: 'temporary', credential: 'temporary' },
         ],
       })
+    }
+    if (u.hostname === 'fcm.googleapis.com' && u.pathname.includes('messages:send')) {
+      assert.equal(init.headers.Authorization, 'Bearer temporary')
+      const { message } = JSON.parse(init.body)
+      assert.equal(message.data.kind, 'chat')
+      assert.equal(message.notification.title, 'Новое сообщение')
+      targets.push('android')
+      return Response.json({ name: 'sent' })
+    }
+    if (u.hostname === 'api.sandbox.push.apple.com') {
+      assert.match(init.headers.authorization, /^bearer ey/)
+      assert.equal(init.headers['apns-push-type'], 'alert')
+      assert.equal(JSON.parse(init.body).kind, 'chat')
+      targets.push('ios')
+      return new Response(null, { status: 200 })
     }
     assert.equal(u.href, endpoint)
     const headers = new Headers(init.headers)
@@ -122,4 +140,53 @@ test('Контроль доступа Worker, подтвержденные UID, 
   assert.deepEqual(values['/workerOnly/devices'], {})
   await call('alice', 'invites/notify', { id: invite.id }, 429)
   assert.equal(pushes, 1)
+  await call('third', 'widgets/create', {}, 403)
+  const { token } = await call('alice', 'widgets/create')
+  const snapshot = async (key) =>
+    worker.fetch(
+      new Request('https://worker.example/api/widgets/presence', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key },
+      }),
+      env,
+    )
+  values['/rooms/main/presence'] = {
+    bob: {
+      phone: { beat: Date.now(), since: Date.now(), joined: true, mic: true, connection: 'internal' },
+    },
+  }
+  assert.equal(JSON.stringify(values['/workerOnly/widgets']).includes(token), false)
+  const data = await (await snapshot(token)).json()
+  assert.equal(data.state, 'Партнёр ждёт')
+  assert.deepEqual(Object.keys(data).sort(), ['at', 'avatar', 'name', 'since', 'state', 'status'])
+  values['/rooms/main/presence'].bob.phone.beat -= 110000
+  assert.equal((await (await snapshot(token)).json()).state, 'Комната свободна')
+  await call('bob', 'widgets/revoke')
+  assert.equal((await snapshot(token)).status, 200)
+  await call('alice', 'widgets/revoke')
+  assert.equal((await snapshot(token)).status, 401)
+  const id = crypto.randomUUID(),
+    deviceId = crypto.randomUUID()
+  env.ENABLE_FCM = 'true'
+  const apns = await generateKeyPair('ES256', { extractable: true })
+  Object.assign(env, {
+    APNS_TEAM_ID: 'test',
+    APNS_KEY_ID: 'test',
+    APNS_KEY: await exportPKCS8(apns.privateKey),
+    APNS_BUNDLE_ID: 'app.ourplace.together',
+    APNS_SANDBOX: 'true',
+  })
+  await call('bob', 'native/subscribe', { platform: 'ios', token: 'a'.repeat(64), events: {} })
+  await call('bob', 'native/subscribe', {
+    platform: 'android',
+    token: deviceId,
+    events: { arrival: false },
+  })
+  await call('third', 'native/subscribe', { platform: 'android', token: deviceId, events: {} }, 403)
+  await call('alice', 'events/notify', { kind: 'chat', id }, 403)
+  values['/rooms/main/chat/' + id] = { author: 'alice', at: Date.now() }
+  assert.equal((await call('alice', 'events/notify', { kind: 'chat', id })).queued, 2)
+  assert.deepEqual(targets.sort(), ['android', 'ios'])
+  await call('alice', 'events/notify', { kind: 'chat', id }, 429)
+  await call('bob', 'native/unsubscribe', { token: deviceId })
 })

@@ -98,7 +98,10 @@ export function InviteCard({ r, i }: { r: Room; i: Invite }) {
         { applyLocally: false },
       )
       if (!result.committed) throw Error('Приглашение уже закрыто')
-      if (state === 'accepted') { if(i.kind==='lounge'&&!r.flags.joined)r.join();nav('/' + (i.kind==='lounge'?'home':i.kind)) }
+      if (state === 'accepted') {
+        if (i.kind === 'lounge' && !r.flags.joined) r.join()
+        nav('/' + (i.kind === 'lounge' ? 'home' : i.kind))
+      }
     } catch (e) {
       r.notice(errorText(e))
     }

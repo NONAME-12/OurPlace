@@ -41,7 +41,8 @@ export function People({ r }: { r: Room }) {
                 {person.name}
                 {!!self && <small> · вы</small>}
               </strong>
-              <span>{r.attendance(self?r.uid:r.partner)}</span><span>{r.status(self?r.uid:r.partner)}</span>
+              <span>{r.attendance(self ? r.uid : r.partner)}</span>
+              <span>{r.status(self ? r.uid : r.partner)}</span>
             </div>
           </div>
         )
@@ -67,7 +68,10 @@ export function Chat({ r, close }: { r: Room; close: () => void }) {
     setSending(true)
     try {
       if (edit) await update(roomRef('chat/' + edit), { text })
-      else await push(roomRef('chat'), { author: r.uid, text, at: serverTimestamp() })
+      else {
+        const sent = await push(roomRef('chat'), { author: r.uid, text, at: serverTimestamp() })
+        r.sendEvent('chat', sent.key!)
+      }
       setDraft('')
       setEdit('')
       bottom.current = true

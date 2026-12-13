@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getDatabase, connectDatabaseEmulator, ref } from 'firebase/database'
-import {readSetup} from './setup'
+import { readSetup } from './setup'
 const env = import.meta.env
 const e2e = import.meta.env.DEV && import.meta.env.MODE === 'e2e'
 export const demo = import.meta.env.DEV && (import.meta.env.MODE === 'demo' || e2e)

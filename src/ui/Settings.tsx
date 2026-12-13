@@ -1,4 +1,6 @@
-import {eventNames} from './Indicators'
+import { native, subscribed } from '../core/native'
+import { WidgetPanel } from './WidgetPanel'
+import { eventNames } from './Indicators'
 import { useEffect, useState } from 'react'
 import { set } from 'firebase/database'
 import { Bell, Check, Copy, Headphones, LogOut, Radio, SlidersHorizontal, UserRound } from 'lucide-react'
@@ -11,7 +13,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
   const [name, setName] = useState(r.me.name),
     [avatar, setAvatar] = useState(r.me.avatar),
     [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
-    [sub, setSub] = useState(false),
+    [sub, setSub] = useState(subscribed),
     [ok, setOk] = useState('')
   useEffect(() => {
     const refresh = () => {
@@ -25,7 +27,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
     return () => navigator.mediaDevices?.removeEventListener('devicechange', refresh)
   }, [])
   useEffect(() => {
-    if ('serviceWorker' in navigator)
+    if (!native && 'serviceWorker' in navigator)
       void navigator.serviceWorker
         .getRegistration()
         .then((reg) => reg?.pushManager?.getSubscription())
@@ -58,7 +60,12 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
   })
   const save = async () => {
     try {
-      await set(roomRef('profiles/' + r.uid), { ...r.me, name: name.trim(), avatar })
+      await set(roomRef('profiles/' + r.uid), {
+        ...r.me,
+        name: name.trim(),
+        avatar,
+        dnd: !!r.profiles[r.uid]?.dnd,
+      })
       setOk('Профиль сохранен')
     } catch (e) {
       r.notice(errorText(e))
@@ -99,7 +106,10 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
   }
   return (
     <>
-      <h1>Настройки</h1><a className="btn" href="#/devices">Устройства и статус</a>
+      <h1>Настройки</h1>
+      <a className="btn" href="#/devices">
+        Устройства и статус
+      </a>
       <section className="section">
         <h2>
           <UserRound />
@@ -273,9 +283,9 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
             type="checkbox"
             checked={r.me.dnd}
             onChange={(e) =>
-              void set(roomRef('profiles/' + r.uid), { ...r.me, dnd: e.target.checked }).catch((e) =>
-                r.notice(errorText(e)),
-              )
+              void r
+                .setStatus(e.target.checked ? 'dnd' : 'free', '', 0)
+                .catch((e) => r.notice(errorText(e)))
             }
           />
           Не беспокоить
@@ -288,7 +298,18 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
           />
           Звук приглашения в открытой комнате
         </label>
-        <div className="two-col">{Object.entries(eventNames).map(([id,label])=><label key={id} className="inline"><input type="checkbox" checked={r.prefs.events[id]!==false} onChange={e=>r.pref('events',{...r.prefs.events,[id]:e.target.checked})}/>{label}</label>)}</div>
+        <div className="two-col">
+          {Object.entries(eventNames).map(([id, label]) => (
+            <label key={id} className="inline">
+              <input
+                type="checkbox"
+                checked={r.prefs.events[id] !== false}
+                onChange={(e) => r.pref('events', { ...r.prefs.events, [id]: e.target.checked })}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
         <p>
           {sub
             ? 'Это устройство подписано.'
@@ -301,7 +322,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
           onClick={async () => {
             try {
               if (sub) await unsubscribe()
-              else await subscribe()
+              else await subscribe(r.prefs.events)
               setSub(!sub)
             } catch (e) {
               r.notice(errorText(e))
@@ -314,6 +335,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
           На iPhone откройте сайт в Safari и выберите «Поделиться → На экран Домой».
         </p>
       </section>
+      <WidgetPanel r={r} />
       <section className="section">
         <div className="section-head">
           <h2>

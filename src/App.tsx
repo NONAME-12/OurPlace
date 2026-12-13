@@ -3,7 +3,8 @@ import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-ro
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { onValue, remove } from 'firebase/database'
 import {
-  Music2, MonitorSmartphone,
+  Music2,
+  MonitorSmartphone,
   Bell,
   CalendarDays,
   ChevronRight,
@@ -31,8 +32,9 @@ import { Avatar, Logo, Modal } from './ui/common'
 import { Cameras, CallBar, RemoteAudio, Stream } from './ui/Call'
 import { Chat } from './ui/Chat'
 import { TheaterRoom } from './ui/Cinema'
-import { HostDesk,RemoteLibrary } from './ui/Host'
+import { HostDesk, RemoteLibrary } from './ui/Host'
 import { Devices } from './ui/Devices'
+import { native, provision } from './core/native'
 import { Indicators } from './ui/Indicators'
 import { Music } from './ui/Music'
 import { GamePage } from './ui/Game'
@@ -47,7 +49,7 @@ const nav = [
   ['plans', 'Планы', CalendarDays],
   ['memories', 'Воспоминания', Images],
   ['games', 'Игры', Gamepad2],
-  ['devices','Устройства',MonitorSmartphone],
+  ['devices', 'Устройства', MonitorSmartphone],
   ['settings', 'Настройки', Settings2],
 ] as const
 function Home({ r, invite }: { r: Room; invite: () => void }) {
@@ -96,7 +98,16 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
         <h2>Наше пространство</h2>
       </div>
       <div className="home-cards">
-        <Link className="home-card" to="/devices"><span className="tile-icon rose"><MonitorSmartphone/></span><div><h3>Мои устройства</h3><p>{r.status(r.uid)||'Статус и подключение'}</p></div><ChevronRight size={17}/></Link>
+        <Link className="home-card" to="/devices">
+          <span className="tile-icon rose">
+            <MonitorSmartphone />
+          </span>
+          <div>
+            <h3>Мои устройства</h3>
+            <p>{r.status(r.uid) || 'Статус и подключение'}</p>
+          </div>
+          <ChevronRight size={17} />
+        </Link>
         <HomePlans r={r} />
       </div>
       <section className="together">
@@ -105,22 +116,38 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
           <Avatar person={r.other} online={!!r.remote} />
         </div>
         <div className="grow">
-          <h3>{r.other.name} · {r.attendance(r.partner)}</h3>
-          <p>{r.status(r.partner)||r.attendance(r.uid)}</p>
+          <h3>
+            {r.other.name} · {r.attendance(r.partner)}
+          </h3>
+          <p>{r.status(r.partner) || r.attendance(r.uid)}</p>
         </div>
         <button onClick={invite}>
           <Heart size={16} />
           Позвать к себе
         </button>
       </section>
-      {r.flags.joined&&<Cameras r={r}/>}
-      {(r.flags.screen||(r.flags.joined&&r.remote?.screen))&&<section className="section"><h2>Демонстрация экрана</h2><Stream label="Демонстрация экрана" stream={r.flags.screen?r.streams.screen:r.voice?.link.remoteStreams.screen} muted/><p>{(r.flags.screen?r.flags.screenAudio:r.remote?.screenAudio)?'Звук экрана включен':'Без звука экрана. Попробуйте показать вкладку со звуком.'}</p></section>}
+      {r.flags.joined && <Cameras r={r} />}
+      {(r.flags.screen || (r.flags.joined && r.remote?.screen)) && (
+        <section className="section">
+          <h2>Демонстрация экрана</h2>
+          <Stream
+            label="Демонстрация экрана"
+            stream={r.flags.screen ? r.streams.screen : r.voice?.link.remoteStreams.screen}
+            muted
+          />
+          <p>
+            {(r.flags.screen ? r.flags.screenAudio : r.remote?.screenAudio)
+              ? 'Звук экрана включен'
+              : 'Без звука экрана. Попробуйте показать вкладку со звуком.'}
+          </p>
+        </section>
+      )}
     </>
   )
 }
 function Shell({ r, logout }: { r: Room; logout: () => void }) {
   useSyncExternalStore(r.subscribe, r.snapshot)
-  const route=useLocation()
+  const route = useLocation()
   const path = route.pathname.split('/')[1] || 'home',
     name = nav.find(([id]) => id === path)?.[1] || 'Приглашения'
   const [invite, setInvite] = useState(false),
@@ -128,8 +155,10 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     [more, setMore] = useState(false),
     [engine, setEngine] = useState<Cinema | null>(null),
     [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null)
-  useEffect(()=>{if(route.search.includes('chat=1'))setAside(true)},[route])
-  const [castActive,setCastActive]=useState(false)
+  useEffect(() => {
+    if (route.search.includes('chat=1')) setAside(true)
+  }, [route])
+  const [castActive, setCastActive] = useState(false)
   const engineRef = useCallback((c: Cinema | null) => setEngine(c), [])
   const [, refresh] = useState(0)
   useEffect(() => {
@@ -137,7 +166,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     return () => clearInterval(id)
   }, [])
   useEffect(() => {
-    r.activity(path==='devices'?'settings':nav.some(([id]) => id === path) ? path : 'invites')
+    r.activity(path === 'devices' ? 'settings' : nav.some(([id]) => id === path) ? path : 'invites')
     setMore(false)
   }, [r, path])
   useEffect(() => {
@@ -198,10 +227,18 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
       <span>{label}</span>
     </Link>
   )
-  if(r.revoked)return <main className="gate"><div className="gate-form"><h2>Сессия завершена</h2><button onClick={logout}>Выйти из аккаунта</button></div></main>
+  if (r.revoked)
+    return (
+      <main className="gate">
+        <div className="gate-form">
+          <h2>Сессия завершена</h2>
+          <button onClick={logout}>Выйти из аккаунта</button>
+        </div>
+      </main>
+    )
   return (
     <div className={'shell ' + (aside ? 'with-aside' : '')}>
-      <Indicators r={r} pending={!!pending}/>
+      <Indicators r={r} pending={!!pending} />
       <nav className="rail">
         <Link className="rail-brand" aria-label="OurPlace — на главную" to="/home">
           <Logo />
@@ -275,7 +312,9 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               </button>
             </div>
           )}
-          {pending && r.prefs.events.invite!==false && !r.me.dnd && path !== 'invites' && <InviteCard r={r} i={incoming} />}
+          {pending && r.prefs.events.invite !== false && !r.me.dnd && path !== 'invites' && (
+            <InviteCard r={r} i={incoming} />
+          )}
           {outgoing && inviteStatus(outgoing, r.now()) === 'pending' && path !== 'invites' && (
             <InviteCard r={r} i={outgoing} />
           )}
@@ -290,13 +329,21 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               Партнер показывает экран. Открыть
             </Link>
           )}
-          <RemoteLibrary r={r} visible={path==='cinema'} hideLocal={setCastActive}/>
-            <TheaterRoom r={r} visible={path === 'cinema'&&!castActive} onEngine={engineRef} />
+          <RemoteLibrary r={r} visible={path === 'cinema'} hideLocal={setCastActive} />
+          <TheaterRoom r={r} visible={path === 'cinema' && !castActive} onEngine={engineRef} />
           <Routes>
             <Route path="/home" element={<Home r={r} invite={() => setInvite(true)} />} />
             <Route path="/cinema" element={null} />
-            <Route path="/devices" element={<Devices r={r}/>}/>
-            <Route path="/lounge" element={<><h1>Музыка</h1><Music r={r}/></>}/>
+            <Route path="/devices" element={<Devices r={r} />} />
+            <Route
+              path="/lounge"
+              element={
+                <>
+                  <h1>Музыка</h1>
+                  <Music r={r} />
+                </>
+              }
+            />
             <Route
               path="/plans"
               element={
@@ -452,9 +499,10 @@ export default function App() {
         remove(roomRef('presence/' + r.uid + '/' + r.sid)).catch(() => {}),
         new Promise((resolve) => setTimeout(resolve, 2500)),
       ])
+    if (native) await provision('').catch(() => {})
     await signOut(auth!)
   }
-  if(room&&window.ourPlaceHost)return <HostDesk r={room} logout={()=>void logout()}/>
+  if (room && window.ourPlaceHost) return <HostDesk r={room} logout={() => void logout()} />
   return room ? (
     <HashRouter>
       <Shell r={room} logout={() => void logout().catch((e) => room.notice(errorText(e)))} />
