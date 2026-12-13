@@ -1581,3 +1581,7 @@ dialog header {
     scroll-behavior: auto !important;
   }
 }
+.session-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #ffffff14;margin-bottom:12px}
+.session-row p,.person p{margin:4px 0;color:#bbb1c4;font-size:13px}
+.event-toast{position:fixed;inset:auto 20px 110px auto;z-index:60;padding:15px 22px;border-radius:15px;background:#41303d;color:#ffdfeb;border:1px solid #93677e;box-shadow:0 8px 35px #0004}
+@media(max-width:720px){.partner-status{display:flex;font-size:0!important;gap:0}.partner-status i{width:9px;height:9px}.call-state{max-width:30%}.call-state strong{font-size:11px}.event-toast{bottom:162px}}

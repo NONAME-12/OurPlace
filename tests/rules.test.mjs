@@ -25,7 +25,7 @@ test('Только члены комнаты читают данные; клие
       'chat',
       'movie',
       'clock',
-      'profiles',
+      'profiles','availability','revoked/alice','mediaHost','cast','catalog','controls','hostLinks',
       'signals/alice/tab',
       'invites',
       'history',
@@ -138,4 +138,13 @@ test('Игроки подтверждают партию и могут меня�
   await assertSucceeds(
     update(node('alice', 'game'), { 'board/2': 'X', moves: 5, last: '2', state: 'ended' }),
   )
+})
+test('Статус и отзыв сессии принадлежат самому пользователю',async()=>{
+ const value={state:'wait',at:serverTimestamp(),text:'Читаю',until:Date.now()+3600000}
+ await assertSucceeds(set(node('alice','availability/alice'),value))
+ await assertFails(set(node('bob','availability/alice'),value))
+ await assertFails(set(node('alice','availability/alice'),{...value,until:Date.now()+100000000}))
+ await assertFails(set(node('third','availability/alice'),value))
+ await assertFails(set(node('bob','revoked/alice/s'),serverTimestamp()))
+ await assertSucceeds(set(node('alice','revoked/alice/s'),serverTimestamp()))
 })

@@ -1,3 +1,4 @@
+import {eventNames} from './Indicators'
 import { useEffect, useState } from 'react'
 import { set } from 'firebase/database'
 import { Bell, Check, Copy, Headphones, LogOut, Radio, SlidersHorizontal, UserRound } from 'lucide-react'
@@ -42,10 +43,10 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
     screen: !!navigator.mediaDevices?.getDisplayMedia,
     online: r.online,
     controller: r.primary,
-    film: r.peers?.film.stats || null,
-    call: r.peers?.call.stats || null,
-    callIce: r.peers?.call.pc.iceConnectionState ?? null,
-    filmIce: r.peers?.film.pc.iceConnectionState ?? null,
+    film: r.peers?.link.stats || null,
+    call: r.voice?.link.stats || null,
+    callIce: r.voice?.link.pc.iceConnectionState ?? null,
+    filmIce: r.peers?.link.pc.iceConnectionState ?? null,
     filmChannel: r.dc?.readyState ?? null,
     mediaErrorCode: engine?.video.error?.code ?? null,
     queueBytes: r.dc?.bufferedAmount ?? null,
@@ -90,15 +91,15 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
         local.removeTrack(next)
         r.flags[key === 'input' ? 'mic' : 'cam'] = false
         r.publishFlags()
-        r.peers?.publish(r.flags.joined && !!r.remote?.joined)
+        r.voice?.publish(r.flags.joined && !!r.remote?.joined)
       }
-      r.peers?.publish(r.flags.joined && !!r.remote?.joined)
+      r.voice?.publish(r.flags.joined && !!r.remote?.joined)
     }
     r.pref(key, id)
   }
   return (
     <>
-      <h1>Настройки</h1>
+      <h1>Настройки</h1><a className="btn" href="#/devices">Устройства и статус</a>
       <section className="section">
         <h2>
           <UserRound />
@@ -287,6 +288,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
           />
           Звук приглашения в открытой комнате
         </label>
+        <div className="two-col">{Object.entries(eventNames).map(([id,label])=><label key={id} className="inline"><input type="checkbox" checked={r.prefs.events[id]!==false} onChange={e=>r.pref('events',{...r.prefs.events,[id]:e.target.checked})}/>{label}</label>)}</div>
         <p>
           {sub
             ? 'Это устройство подписано.'
@@ -333,12 +335,12 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
         </div>
         <dl className="stats">
           {Object.entries({
-            Звонок: r.peers?.call.stats.state || 'нет связи',
-            'Маршрут звонка': r.peers?.call.stats.path || '—',
-            'Канал фильма': r.peers?.film.stats.state || 'нет связи',
-            Маршрут: r.peers?.film.stats.path || '—',
-            RTT: r.peers?.film.stats.rtt != null ? r.peers.film.stats.rtt + ' мс' : '—',
-            'Статус ICE': r.peers?.film.pc.iceConnectionState || '—',
+            Звонок: r.voice?.link.stats.state || 'нет связи',
+            'Маршрут звонка': r.voice?.link.stats.path || '—',
+            'Канал фильма': r.peers?.link.stats.state || 'нет связи',
+            Маршрут: r.peers?.link.stats.path || '—',
+            RTT: r.peers?.link.stats.rtt != null ? r.peers.link.stats.rtt + ' мс' : '—',
+            'Статус ICE': r.peers?.link.pc.iceConnectionState || '—',
             'Битрейт фильма': engine?.transfer.segmentBitrate
               ? engine.transfer.segmentBitrate.toFixed(2) + ' Мбит/с'
               : '—',
@@ -354,7 +356,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
             </div>
           ))}
         </dl>
-        <button disabled={!r.primary || !r.remote} onClick={() => r.reconnect()}>
+        <button disabled={!r.canUse || !r.remote} onClick={() => r.reconnect()}>
           Переподключить WebRTC
         </button>
       </section>

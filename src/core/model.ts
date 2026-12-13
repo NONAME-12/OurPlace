@@ -20,6 +20,11 @@ export const inviteStatus = (i: Invite, now: number) =>
 export type Profile = { name: string; avatar: string; dnd: boolean }
 export type Presence = {
   connection?: string
+  label?: string
+  beat?: number
+  voiceAt?: number
+  playAt?: number
+  speaking?: boolean
   since: number
   activity: string
   joined: boolean
@@ -31,6 +36,16 @@ export type Presence = {
 export type Sessions = Record<string, Record<string, Presence>>
 export const leader = (s: Record<string, Presence> = {}) =>
   Object.keys(s).sort((a, b) => s[a].since - s[b].since || a.localeCompare(b))[0]
+export const statusNames={free:'Свободен',wait:'Жду тебя',busy:'Занимаюсь делами',near:'Просто побудем рядом',dnd:'Не беспокоить',offline:'Не в сети'}
+export type Availability={state:keyof typeof statusNames; text:string; until:number; at:number}
+export const fresh=(p:Presence,now:number)=>now-(p.beat??p.since)<105000
+export function activeSessions(raw:Sessions,now:number):Sessions {
+  return Object.fromEntries(Object.entries(raw).map(([uid,rows])=>[uid,Object.fromEntries(Object.entries(rows).filter(([,p])=>fresh(p,now)))]))
+}
+export function device(rows:Record<string,Presence>={},role:'voiceAt'|'playAt') {
+ const ids=Object.keys(rows).filter(id=>role==='playAt'||rows[id].joined)
+ return ids.sort((a,b)=>(rows[b][role]||0)-(rows[a][role]||0)||rows[a].since-rows[b].since||a.localeCompare(b))[0]
+}
 export function partner(members: Record<string, boolean> | null, uid: string) {
   const list = Object.keys(members || {}).filter((k) => members![k] === true)
   return list.length === 2 && list.includes(uid) ? list.find((k) => k !== uid) : undefined

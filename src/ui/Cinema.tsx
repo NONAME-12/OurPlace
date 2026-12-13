@@ -115,7 +115,7 @@ export function TheaterRoom({
           <p className="eyebrow">
             <Clapperboard size={14} /> Совместный просмотр
           </p>
-          <h1>Кинотеатр</h1>
+          <h1>Просмотр</h1>
         </div>
         <button
           className="icon"
@@ -260,7 +260,7 @@ export function TheaterRoom({
           Ссылка
         </button>
         <button
-          disabled={!r.primary}
+          disabled={!r.voiceHere}
           onClick={() => void r.toggle('screen').catch((e) => r.notice(errorText(e)))}
         >
           <MonitorUp />
@@ -292,7 +292,7 @@ export function TheaterRoom({
             <p className="metrics" data-testid="buffer">
               <Radio size={15} />
               Буфер зрителя {engine?.elapsedBuffer.toFixed(1)} с · Получено {(received / 1e6).toFixed(1)}{' '}
-              МБ · {r.peers?.film.stats.path || 'Нет соединения'}
+              МБ · {r.peers?.link.stats.path || 'Нет соединения'}
             </p>
           )}
           <div className="option-line">

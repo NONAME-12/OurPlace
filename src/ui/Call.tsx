@@ -51,14 +51,20 @@ function Level({ r }: { r: Room }) {
     source.connect(analyser)
     analyser.fftSize = 256
     const a = new Uint8Array(256)
+    let lastVoice=0
     const timer = setInterval(() => {
       analyser.getByteTimeDomainData(a)
       let sum = 0
       for (const n of a) sum += ((n - 128) / 128) ** 2
-      setLevel(Math.min(1, Math.sqrt(sum / a.length) * 4))
+      const level=Math.min(1,Math.sqrt(sum / a.length)*4)
+      setLevel(level)
+      if(level>0.14)lastVoice=Date.now()
+      const speaking=Date.now()-lastVoice<800
+      if(r.flags.speaking!==speaking){r.flags.speaking=speaking;r.publishFlags()}
     }, 150)
     return () => {
       clearInterval(timer)
+      if(r.flags.speaking){r.flags.speaking=false;r.publishFlags()}
       source.disconnect()
       void ctx.close()
     }
@@ -91,11 +97,11 @@ export function CallBar({ r }: { r: Room }) {
       <div className="call-state">
         <span className={'dot ' + (r.flags.joined ? 'on' : '')} />
         <div>
-          <strong>{r.flags.joined ? 'Вы в звонке' : 'Голосовая связь'}</strong>
+          <strong>{r.flags.joined ? 'Вы в комнате' : 'Общая комната'}</strong>
           <small>
             {r.flags.joined
               ? r.remote?.joined
-                ? 'Партнер в звонке'
+                ? (r.voice?.link.stats.state==='connected'?r.remote?.speaking?'Партнёр говорит':'Голос подключён':'Подключение…')
                 : 'Ожидаем партнера'
               : 'Устройства выключены'}
           </small>
@@ -114,7 +120,7 @@ export function CallBar({ r }: { r: Room }) {
             className={r.flags[k] ? 'active' : ''}
             aria-pressed={r.flags[k]}
             key={k}
-            disabled={!r.primary || busy}
+            disabled={!r.voiceHere || busy}
             title={title}
             aria-label={title}
             onClick={() => void toggle(k)}
@@ -137,16 +143,16 @@ export function CallBar({ r }: { r: Room }) {
         </button>
         <button
           className={r.flags.joined ? 'hangup' : 'join'}
-          disabled={!r.primary}
-          aria-label={r.flags.joined ? 'Завершить звонок' : 'Войти в звонок'}
-          title={r.flags.joined ? 'Завершить звонок' : 'Войти в звонок'}
+          disabled={!r.canUse}
+          aria-label={r.flags.joined ? 'Завершить звонок' : 'Войти в комнату'}
+          title={r.flags.joined ? 'Завершить звонок' : 'Войти в комнату'}
           onClick={() => {
             if (r.flags.joined) r.leave()
             else r.join()
           }}
         >
           {r.flags.joined ? <PhoneOff /> : <Phone />}
-          <span>{r.flags.joined ? 'Завершить' : 'Войти в звонок'}</span>
+          <span>{r.flags.joined ? 'Выйти' : !r.voiceHere?'Голос сюда':'Войти в комнату'}</span>
         </button>
       </div>
     </footer>
@@ -162,7 +168,7 @@ export function Cameras({ r }: { r: Room }) {
           <div key={String(self)} className="camera-tile">
             {show ? (
               <Stream
-                stream={self ? r.streams.local : r.peers?.call.remoteStreams.local}
+                stream={self ? r.streams.local : r.voice?.link.remoteStreams.local}
                 label={'Камера ' + who.name}
                 muted
               />
@@ -182,14 +188,14 @@ export function RemoteAudio({ r }: { r: Room }) {
       {r.flags.joined && r.remote?.joined && (
         <>
           <Stream
-            stream={r.peers?.call.remoteStreams.local}
+            stream={r.voice?.link.remoteStreams.local}
             muted={r.deafen}
             volume={r.prefs.voice}
             sink={r.prefs.output}
             label="Звук партнера"
           />
           <Stream
-            stream={r.peers?.call.remoteStreams.screen}
+            stream={r.voice?.link.remoteStreams.screen}
             muted={r.deafen || !r.remote.screenAudio}
             volume={r.prefs.voice}
             sink={r.prefs.output}

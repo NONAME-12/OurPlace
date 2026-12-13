@@ -265,57 +265,38 @@ class Link {
   }
 }
 
+let relayTicket:Promise<RTCIceServer[]>|undefined
+let validUntil=0
+export async function rtcConfig(mode:string,notice:(s:string)=>void):Promise<RTCConfiguration>{
+ const config:RTCConfiguration={iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]}
+ if(mode==='direct')return config
+ try{
+  if(!workerUrl)throw Error()
+  if(!relayTicket||Date.now()>validUntil){
+    validUntil=Date.now()+40*60000
+    relayTicket=api('turn-credentials').then(v=>v.iceServers).catch(e=>{relayTicket=undefined;throw e})
+  }
+  return {iceServers:await relayTicket,iceTransportPolicy:mode==='relay'?'relay':'all'}
+ }catch{
+  if(mode==='relay')throw Error('Для relay нужен настроенный TURN. Проверьте Worker.')
+  notice('TURN недоступен. Пробуем прямое соединение.')
+  return config
+ }
+}
 export class Peers {
-  call: Link
-  film: Link
-  private timer: ReturnType<typeof setInterval>
-  private refresh?: ReturnType<typeof setInterval>
-  static async create(o: Options) {
-    const config: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }
-    if (o.mode !== 'direct' && workerUrl) {
-      try {
-        const result = await api('turn-credentials')
-        config.iceServers = result.iceServers
-        config.iceTransportPolicy = o.mode === 'relay' ? 'relay' : 'all'
-      } catch {
-        if (o.mode === 'relay')
-          throw Error('TURN не выдал временный доступ. Проверьте Worker или выберите прямое соединение.')
-        o.notice('TURN недоступен. Пробуем установить прямое соединение.')
-      }
-    } else if (o.mode === 'relay') throw Error('Для принудительного relay нужен настроенный Worker')
-    return new Peers(o, config)
-  }
-  private constructor(o: Options, config: RTCConfiguration) {
-    this.film = new Link('film', o, config)
-    this.call = new Link('call', o, config)
-    this.timer = setInterval(() => {
-      void Promise.all([this.call.measure(), this.film.measure()])
-        .then(o.change)
-        .catch(() => {})
-    }, 2500)
-    if (o.mode !== 'direct' && workerUrl)
-      this.refresh = setInterval(
-        () => {
-          void api('turn-credentials')
-            .then(({ iceServers }) => {
-              for (const { pc } of [this.call, this.film]) {
-                if (pc.signalingState === 'closed') continue
-                pc.setConfiguration({ ...config, iceServers })
-                pc.restartIce()
-              }
-            })
-            .catch(() => o.notice('Не удалось обновить временные учетные данные TURN'))
-        },
-        45 * 60 * 1000,
-      )
-  }
-  publish(enabled: boolean) {
-    this.call.publish(enabled)
-  }
-  close() {
-    clearInterval(this.timer)
-    clearInterval(this.refresh)
-    this.call.close()
-    this.film.close()
-  }
+ readonly link:Link
+ private timer:ReturnType<typeof setInterval>
+ private refresh?:ReturnType<typeof setInterval>
+ static async create(o:Options,kind:Kind){return new Peers(o,kind,await rtcConfig(o.mode,o.notice))}
+ private constructor(o:Options,kind:Kind,config:RTCConfiguration){
+  this.link=new Link(kind,o,config)
+  this.timer=setInterval(()=>void this.link.measure().then(o.change).catch(()=>{}),2500)
+  if(o.mode!=='direct')this.refresh=setInterval(()=>void rtcConfig(o.mode,o.notice).then(c=>{
+   if(this.link.pc.signalingState==='closed')return
+   this.link.pc.setConfiguration(c)
+   this.link.pc.restartIce()
+  }).catch(()=>o.notice('Не удалось обновить TURN')),45*60000)
+ }
+ publish(enabled:boolean){this.link.publish(enabled)}
+ close(){clearInterval(this.timer);clearInterval(this.refresh);this.link.close()}
 }

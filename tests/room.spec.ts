@@ -6,7 +6,7 @@ const ns = '?ns=demo-ourplace-e2e-default-rtdb'
 async function clean() {
   // Only the dedicated loopback emulator used by this test suite.
   for (const path of [
-    'movie',
+    'availability','revoked','movie',
     'clock',
     'history',
     'invites',
@@ -372,7 +372,7 @@ test('Общая партия, правка сообщения и приватн
     await expect(B.getByText('Уже здесь')).toBeVisible()
     await A.getByLabel('Удалить сообщение').click()
     await expect(B.getByText('Уже здесь')).toHaveCount(0)
-    for (const p of [A, B]) await p.getByRole('link', { name: 'Игровая', exact: true }).click()
+    for (const p of [A, B]) await p.getByRole('link', { name: 'Игры', exact: true }).click()
     await A.getByRole('button', { name: 'Предложить партию' }).click()
     await B.getByRole('button', { name: 'Принять партию' }).click()
     for (const [p, i] of [
@@ -417,4 +417,30 @@ test('Мобильная навигация, сохранение плана, з
   } finally {
     await ctx.close()
   }
+})
+test('Независимый вход без устройств, ожидание и перенос голоса',async({browser})=>{
+ const a=await login(browser,1),b=await login(browser,2),phone=await login(browser,1,412)
+ try{
+   const A=a.page,B=b.page,P=phone.page
+   for(const p of [A,B]){
+     await p.getByRole('button',{name:'Войти в комнату'}).click()
+     for(const name of ['Микрофон','Камера'])await expect(p.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','false')
+   }
+   await expect(B.getByText('Голос подключён')).toBeVisible()
+   await A.getByRole('button',{name:'Микрофон',exact:true}).click()
+   await expect(A.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','true')
+   await P.goto(base+'#/devices')
+   await P.getByRole('button',{name:'Перенести голос сюда'}).click()
+   await expect(A.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','false')
+   await expect(P.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','false')
+   await P.getByLabel('Статус',{exact:true}).selectOption('wait')
+   await P.getByLabel('Подпись').fill('Пью чай')
+   await P.getByRole('button',{name:'Сохранить статус'}).click()
+   await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
+   await A.close()
+   await expect(B.getByText('Голос подключён')).toBeVisible()
+   await P.close()
+   await expect(B.getByText('Партнер офлайн')).toBeVisible()
+   await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
+ }finally{await Promise.all([a.ctx.close(),b.ctx.close(),phone.ctx.close()])}
 })

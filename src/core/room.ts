@@ -10,7 +10,7 @@ import {
 } from 'firebase/database'
 import { db, roomRef } from './config'
 import {
-  leader,
+  device, activeSessions, statusNames, timecode, type Availability,
   errorText,
   type Profile,
   type Presence,
@@ -57,15 +57,57 @@ export class Room {
   get other() {
     return this.profiles[this.partner] || { name: 'Партнер', avatar: 'moon', dnd: false }
   }
+  availability:Record<string,Availability>={}
+  private raw:Sessions={}
+  private heartbeat?:ReturnType<typeof setInterval>
+  private lastBeat=0
+  revoked=false
+  get inRoom(){return !!device(this.sessions[this.uid],'voiceAt')}
+  get voiceSid(){return device(this.sessions[this.uid],'voiceAt')}
+  get voiceHere(){return this.online && !!this.sessions[this.uid]?.[this.sid] && (!this.voiceSid||this.sid===this.voiceSid)}
+  get partnerVoice(){return device(this.sessions[this.partner],'voiceAt')}
+  get canUse(){return this.online && !this.revoked && !!this.sessions[this.uid]?.[this.sid]}
+  status(uid:string){
+    const v=this.availability[uid]
+    const s=v&&(!v.until||v.until>this.now())?v:undefined
+    return this.profiles[uid]?.dnd?statusNames.dnd:s?[statusNames[s.state],s.text].filter(Boolean).join(' · '):''
+  }
+  attendance(uid:string){
+    const sessions=this.sessions[uid]
+    const present=sessions?.[device(sessions,'voiceAt')]
+    if(!this.online)return 'Нет подключения'
+    if(!present)return Object.keys(sessions||{}).length?'В сети · вне комнаты':'Устройство офлайн'
+    const partner=uid===this.uid?this.partner:this.uid
+    const state=present.speaking&&present.mic?'Говорит':!device(this.sessions[partner],'voiceAt')?'Ждёт в комнате': 'В комнате'
+    return state+' · '+timecode((this.now()-(present.voiceAt||present.since))/1000)+(present.mic?' · микрофон':'')+(present.cam?' · камера':'')
+  }
+  async setStatus(state:Availability['state'],text:string,minutes:number){
+    await set(roomRef('availability/'+this.uid),{state,text:text.trim().slice(0,96),until:minutes?this.now()+minutes*60000:0,at:serverTimestamp()})
+    if(this.me.dnd!==(state==='dnd'))await set(roomRef('profiles/'+this.uid),{...this.me,dnd:state==='dnd'})
+  }
+  async take(kind:'voiceAt'|'playAt'){
+    if(!this.canUse)throw Error('Нет подключения к комнате')
+    if(kind==='voiceAt'){
+      this.flags.joined=true
+      await update(roomRef('presence/'+this.uid+'/'+this.sid),{...this.flags,voiceAt:serverTimestamp()})
+    }else await update(roomRef('presence/'+this.uid+'/'+this.sid),{playAt:serverTimestamp()})
+    this.reconcile()
+  }
+  async dismiss(sid:string){
+    if(!this.sessions[this.uid]?.[sid]||sid===this.sid)return
+    await set(roomRef('revoked/'+this.uid+'/'+sid),serverTimestamp())
+    await remove(roomRef('presence/'+this.uid+'/'+sid))
+  }
   get primary() {
-    return this.online && leader(this.sessions[this.uid]) === this.sid
+    return this.online && device(this.sessions[this.uid],'playAt') === this.sid
   }
   get remoteSid() {
-    return leader(this.sessions[this.partner])
+    return device(this.sessions[this.partner],'playAt')
   }
   get remote() {
-    return this.sessions[this.partner]?.[this.remoteSid]
+    return this.sessions[this.partner]?.[this.partnerVoice||this.remoteSid]
   }
+  voice: Peers|null=null
   peers: Peers | null = null
   dc: RTCDataChannel | null = null
   maxMessage = 16384
@@ -73,6 +115,8 @@ export class Room {
   flags = {
     connection: crypto.randomUUID(),
     activity: 'home',
+    label: /Android/.test(navigator.userAgent)?'Android':/iPhone|iPad/.test(navigator.userAgent)?'iOS':/Windows/.test(navigator.userAgent)?'Windows':'Браузер',
+    speaking:false,
     joined: false,
     mic: false,
     cam: false,
@@ -84,6 +128,7 @@ export class Room {
     return 'ourplace.pref.' + this.uid
   }
   prefs: {
+    events:Record<string,boolean>
     sound: boolean
     voice: number
     film: number
@@ -99,12 +144,12 @@ export class Room {
     theme: string
     timezone: string
   }
-  private key = ''
+  private keys = {film:'',call:''}
   private published = false
   private registered = false
   private epoch = 0
   private captureEpoch = 0
-  private linkEpoch = 0
+  private linkEpoch = {film:0,call:0}
   private lastRebuild = 0
   constructor(
     readonly uid: string,
@@ -117,7 +162,7 @@ export class Room {
       /* defaults */
     }
     this.prefs = {
-      sound: false,
+      events:{},sound: false,
       voice: 1,
       film: 0.8,
       mode: 'direct',
@@ -146,11 +191,28 @@ export class Room {
           (e) => this.notice(errorText(e)),
         ),
       )
+    if(window.ourPlaceHost){
+      this.subs.push(onValue(ref(db!,'.info/serverTimeOffset'),s=>{this.offset=s.val()||0}),onValue(ref(db!,'.info/connected'),s=>{this.online=!!s.val();this.changed()}))
+      return
+    }
+    listen('availability',v=>{this.availability=v||{}})
+    listen('revoked/'+this.uid+'/'+this.sid,v=>{if(v&&!this.closed){this.revoked=true;this.close();this.changed()}})
+    this.heartbeat=setInterval(()=>{
+      if(!this.online||!this.registered||this.closed)return
+      if(this.now()-this.lastBeat>28000){
+        this.lastBeat=this.now()
+        void update(roomRef('presence/'+this.uid+'/'+this.sid),{beat:serverTimestamp()}).catch(()=>{})
+      }
+      this.sessions=activeSessions(this.raw,this.now())
+      this.reconcile()
+      this.changed()
+    },5000)
     listen('profiles', (v) => {
       this.profiles = v || {}
     })
     listen('presence', (v) => {
-      this.sessions = v || {}
+      this.raw=v||{}
+      this.sessions=activeSessions(this.raw,this.now())
       this.reconcile()
     })
     listen('invites', (v) => {
@@ -158,6 +220,7 @@ export class Room {
     })
     listen('movie', (v) => {
       this.movie = v
+      this.reconcile()
     })
     listen('clock', (v) => {
       this.clock = v
@@ -183,7 +246,8 @@ export class Room {
             onDisconnect(roomRef('signals/' + this.uid + '/' + this.sid)).remove(),
           ])
           if (this.closed || e !== this.epoch) return
-          await set(own, { ...this.flags, since: serverTimestamp() })
+          this.lastBeat=this.now()
+          await set(own,{...this.flags,since:serverTimestamp(),beat:serverTimestamp(),...(this.flags.joined?{voiceAt:serverTimestamp()}: {})})
           if (this.closed || e !== this.epoch) return
           this.registered = true
           this.publishFlags()
@@ -193,69 +257,41 @@ export class Room {
       }),
     )
   }
-  private reconcile() {
-    const key =
-      this.primary && this.remoteSid
-        ? [this.remoteSid, this.remote?.connection, this.flags.connection, this.prefs.mode].join('/')
-        : ''
-    if (key !== this.key) {
-      const epoch = ++this.linkEpoch
-      this.peers?.close()
-      this.peers = null
-      this.dc = null
-      this.key = key
-      this.published = false
-      if (key)
-        void Peers.create({
-          localEpoch: this.flags.connection,
-          remoteEpoch: this.remote?.connection || '',
-          uid: this.uid,
-          partner: this.partner,
-          sid: this.sid,
-          remoteSid: this.remoteSid,
-          mode: this.prefs.mode,
-          streams: this.streams,
-          now: this.now,
-          notice: this.notice,
-          change: this.changed,
-          rebuild: () => {
-            if (this.closed || this.linkEpoch !== epoch || !this.primary) return
-            // The original offerer rolls both connection epochs, once. Avoid
-            // a retry loop on a network which requires unavailable TURN.
-            if (this.uid < this.partner && Date.now() - this.lastRebuild > 120000) {
-              this.reconnect()
-            } else {
-              this.notice('Нет связи с партнером. Проверьте сеть и маршрут TURN в настройках.')
-            }
-          },
-          channel: (dc, max) => {
-            if (this.linkEpoch === epoch && key === this.key && !this.closed) {
-              this.dc = dc
-              this.maxMessage = max
-              this.changed()
-            }
-          },
-        })
-          .then((p) => {
-            if (this.closed || key !== this.key || this.linkEpoch !== epoch) {
-              p.close()
-              return
-            }
-            this.peers = p
-            this.syncTracks()
-            this.changed()
-          })
-          .catch((e) => {
-            if (!this.closed && this.linkEpoch === epoch) this.notice(errorText(e))
-          })
-    }
-    if (!this.primary && this.flags.joined) this.leave()
-    const publish = this.flags.joined && !!this.remote?.joined
-    if (publish !== this.published) this.syncTracks()
+  private reconcile(){
+    if(this.closed)return
+    if(this.online && this.flags.joined && this.voiceSid && this.voiceSid!==this.sid && this.sessions[this.uid]?.[this.sid]?.joined)this.leave()
+    this.connect('film',this.primary && !!this.movie ? this.remoteSid:'')
+    this.connect('call',this.voiceHere && this.flags.joined?this.partnerVoice:'')
+    const publish=this.flags.joined && !!this.partnerVoice
+    if(this.published!==publish)this.syncTracks()
   }
-  private syncTracks() {
-    this.published = this.flags.joined && !!this.remote?.joined
-    this.peers?.publish(this.published)
+  private connect(kind:'film'|'call',remoteSid:string){
+    const remote=this.sessions[this.partner]?.[remoteSid]
+    const key=remote?[remoteSid,remote.connection,this.flags.connection,this.prefs.mode].join('/'):''
+    if(key===this.keys[kind])return
+    const epoch=++this.linkEpoch[kind]
+    const dest=kind==='film'?'peers':'voice'
+    this[dest]?.close()
+    this[dest]=null
+    if(kind==='film')this.dc=null
+    this.keys[kind]=key
+    if(!key)return
+    const current=()=>!this.closed&&this.linkEpoch[kind]===epoch
+    void Peers.create({localEpoch:this.flags.connection,remoteEpoch:remote?.connection||'', uid:this.uid,partner:this.partner,sid:this.sid,remoteSid,mode:this.prefs.mode,streams:this.streams,now:this.now,notice:this.notice,change:this.changed,
+      rebuild:()=>{if(!current())return
+        if(this.uid<this.partner&&Date.now()-this.lastRebuild>120000)this.reconnect()
+        else this.notice('Нет связи с партнером. Проверьте сеть и TURN в настройках.')
+      },
+      channel:(dc,max)=>{if(current()&&kind==='film'){this.dc=dc;this.maxMessage=max;this.changed()}}
+    },kind).then(p=>{if(!current()){p.close();return}
+      this[dest]=p
+      this.syncTracks()
+      this.changed()
+    }).catch(e=>{if(current())this.notice(errorText(e))})
+  }
+  private syncTracks(){
+    this.published=this.flags.joined&&!!this.partnerVoice
+    this.voice?.publish(this.published)
   }
   pref<K extends keyof Room['prefs']>(key: K, value: Room['prefs'][K]) {
     this.prefs[key] = value
@@ -264,7 +300,7 @@ export class Room {
     this.changed()
   }
   reconnect() {
-    if (!this.primary || this.closed) return
+    if (!this.canUse || this.closed) return
     this.lastRebuild = Date.now()
     this.flags.connection = crypto.randomUUID()
     this.publishFlags()
@@ -284,14 +320,9 @@ export class Room {
       this.publishFlags()
     }
   }
-  join() {
-    if (!this.primary) throw Error('Медиа доступны в первой активной вкладке')
-    this.flags.joined = true
-    this.publishFlags()
-    this.syncTracks()
-  }
+  join(){void this.take('voiceAt').catch(e=>this.notice(errorText(e)))}
   async toggle(kind: 'mic' | 'cam' | 'screen') {
-    if (!this.primary) throw Error('Медиа доступны в первой активной вкладке')
+    if (!this.voiceHere) throw Error('Перенесите голос на это устройство')
     if (!navigator.mediaDevices) throw Error('Для устройств нужен HTTPS или localhost')
     const screen = kind === 'screen'
     const dest = screen ? this.streams.screen : this.streams.local
@@ -335,7 +366,7 @@ export class Room {
           )
       if (
         this.closed ||
-        !this.primary ||
+        !this.voiceHere ||
         this.captureEpoch !== epoch ||
         dest.getTracks().some((t) => media.getTracks().some((n) => n.kind === t.kind))
       ) {
@@ -343,7 +374,7 @@ export class Room {
         return
       }
       for (const t of media.getTracks()) dest.addTrack(t)
-      this.flags.joined = true
+      if(!this.flags.joined)this.join()
       this.flags[kind] = true
       if (screen) this.flags.screenAudio = media.getAudioTracks().length > 0
       const track = screen ? media.getVideoTracks()[0] : media.getTracks()[0]
@@ -362,6 +393,7 @@ export class Room {
     this.syncTracks()
   }
   leave() {
+    this.flags.speaking=false
     this.captureEpoch++
     for (const s of Object.values(this.streams))
       for (const t of s.getTracks()) {
@@ -386,10 +418,13 @@ export class Room {
     for (const s of this.subs) s()
     this.leave()
     this.peers?.close()
-    this.key = ''
+    clearInterval(this.heartbeat)
+    this.voice?.close()
+    this.keys={film:'',call:''}
     this.dc = null
+    if(window.ourPlaceHost)return
     void remove(roomRef('presence/' + this.uid + '/' + this.sid)).catch(() => {})
     void remove(roomRef('signals/' + this.uid + '/' + this.sid)).catch(() => {})
-    this.listeners.clear()
+    if(!this.revoked)this.listeners.clear()
   }
 }

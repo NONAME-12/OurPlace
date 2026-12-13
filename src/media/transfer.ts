@@ -9,7 +9,13 @@ import {
   type Head,
   type Manifest,
 } from './protocol'
-import { Source, Receiver } from './source'
+import { type Source, Receiver } from './source'
+export type Feed=Pick<Source,'seek'|'next'|'close'>
+export type Transport=Pick<Room,'dc'|'maxMessage'|'uid'> & {
+  prefs:Pick<Room['prefs'],'behind'|'buffer'|'target'|'cap'>,
+  movie:{host:string;shared:boolean}|null, clock:{paused:boolean}|null,
+  voice?:Room['voice'], flags:{joined:boolean}
+}
 export interface BufferReport {
   ahead: number
   time: number
@@ -42,7 +48,7 @@ export class Transfer {
   private started = false
   private ackAhead = 0
   private ackFull = false
-  source: Source | null = null
+  source: Feed | null = null
   manifest: Manifest | null = null
   remote: BufferReport | null = null
   received = 0
@@ -66,7 +72,7 @@ export class Transfer {
     this.lastSample = stamp
   }
   constructor(
-    private room: Room,
+    private room: Transport,
     private video: HTMLVideoElement,
     private fail: (error: string) => void,
     private command: (action: string, value: number) => void,
@@ -277,7 +283,7 @@ export class Transfer {
     this.fail(message)
     this.abort?.abort()
   }
-  private async pump(source: Source, manifest: Manifest) {
+  private async pump(source: Feed, manifest: Manifest) {
     this.abort?.abort()
     const controller = (this.abort = new AbortController()),
       signal = controller.signal
@@ -314,7 +320,9 @@ export class Transfer {
       await ack(0, () => this.send('manifest', { manifest }))
       while (!signal.aborted) {
         if (this.room.clock?.paused === false) this.started = true
-        const target = this.started ? this.room.prefs.target : this.room.prefs.buffer + 2
+        const bitrate=Math.max(this.segmentBitrate,manifest.size*8/manifest.duration/1e6)
+        const safeTarget=Math.min(this.room.prefs.target,Math.max(this.room.prefs.buffer+2,Math.floor(96*8/Math.max(1,bitrate))))
+        const target = this.started ? safeTarget : this.room.prefs.buffer + 2
         if (this.ackAhead >= target || (this.ackFull && this.ackAhead > 3)) {
           await new Promise((r) => setTimeout(r, 180))
           continue
@@ -337,7 +345,7 @@ export class Transfer {
         this.sampleSegment(head)
         await ack(seq, async () => {
           this.send('head', head)
-          const rtt = this.room.peers?.call.stats.rtt
+          const rtt = this.room.voice?.link.stats.rtt
           const cap = this.room.prefs.cap
           const tight = this.room.flags.joined && rtt != null && rtt > 350
           const budget = tight

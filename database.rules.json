@@ -30,7 +30,7 @@
           ".read": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true",
           "$uid": {
             "$sid": {
-              ".write": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && (auth.uid === $uid)",
+              ".write": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && auth.uid === $uid && (!newData.exists() || !root.child('rooms/main/revoked').child($uid).child($sid).exists())",
               ".validate": "newData.hasChildren(['since', 'activity', 'joined', 'mic', 'cam', 'screen', 'screenAudio']) && (!data.exists() || newData.child('since').val() === data.child('since').val() || newData.child('since').val() === now)",
               "connection": {
                 ".validate": "newData.isString() && newData.val().length <= 80"
@@ -58,6 +58,21 @@
               },
               "$other": {
                 ".validate": false
+              },
+              "beat": {
+                ".validate": "newData.isNumber() && (newData.val() === now || newData.val() === data.val())"
+              },
+              "voiceAt": {
+                ".validate": "newData.isNumber() && (newData.val() === now || newData.val() === data.val())"
+              },
+              "playAt": {
+                ".validate": "newData.isNumber() && (newData.val() === now || newData.val() === data.val())"
+              },
+              "label": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "speaking": {
+                ".validate": "newData.isBoolean()"
               }
             }
           }
@@ -66,10 +81,18 @@
           ".read": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true",
           ".write": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && (!newData.exists() || (newData.child('author').val() === auth.uid && newData.child('at').val() === now))",
           ".validate": "newData.hasChildren(['url', 'author', 'at'])",
-          "url": {".validate": "newData.isString() && newData.val().length <= 2048 && newData.val().beginsWith('https://')"},
-          "at": {".validate": "newData.isNumber()"},
-          "author": {".validate": "newData.isString() && newData.val() === auth.uid"},
-          "$other": {".validate": false}
+          "url": {
+            ".validate": "newData.isString() && newData.val().length <= 2048 && newData.val().beginsWith('https://')"
+          },
+          "at": {
+            ".validate": "newData.isNumber()"
+          },
+          "author": {
+            ".validate": "newData.isString() && newData.val() === auth.uid"
+          },
+          "$other": {
+            ".validate": false
+          }
         },
         "chat": {
           ".read": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true",
@@ -340,6 +363,37 @@
           },
           "$other": {
             ".validate": false
+          }
+        },
+        "availability": {
+          ".read": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true",
+          "$uid": {
+            ".write": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['state','text','until','at'])",
+            "state": {
+              ".validate": "newData.isString() && newData.val().matches(/^(free|wait|near|busy|dnd|offline)$/)"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length <= 96"
+            },
+            "until": {
+              ".validate": "newData.isNumber() && newData.val()>=0 && newData.val() <= now+86410000"
+            },
+            "at": {
+              ".validate": "newData.val()===now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "revoked": {
+          "$uid": {
+            ".read": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && auth.uid === $uid",
+            "$sid": {
+              ".write": "auth != null && root.child('rooms/main/members').child(auth.uid).val() === true && auth.uid === $uid",
+              ".validate": "newData.val()===now"
+            }
           }
         }
       }

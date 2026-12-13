@@ -9,6 +9,7 @@ export interface TrackInfo {
   kind: 'audio' | 'video'
 }
 export interface Manifest {
+  offset?: number
   tracks: TrackInfo[]
   duration: number
   size: number
@@ -33,7 +34,7 @@ export interface Head {
 }
 export function validManifest(m: Manifest) {
   return (
-    !!m &&
+    !!m && (m.offset===undefined || (Number.isFinite(m.offset)&&m.offset>=0&&m.offset<=m.duration)) &&
     Number.isFinite(m.duration) &&
     m.duration > 0 &&
     Number.isSafeInteger(m.size) &&
@@ -43,7 +44,7 @@ export function validManifest(m: Manifest) {
     m.tracks.length <= 2 &&
     new Set(m.tracks.map((t) => t.id)).size === m.tracks.length &&
     m.tracks.every(
-      (t) => Number.isSafeInteger(t.id) && /^(?:video|audio)\/mp4; codecs="[\w.-]{1,80}"$/.test(t.mime),
+      (t) => Number.isSafeInteger(t.id) && /^(?:video|audio)\/mp4; codecs="[\w., -]{1,80}"$/.test(t.mime),
     )
   )
 }

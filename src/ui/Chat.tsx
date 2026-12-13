@@ -41,17 +41,7 @@ export function People({ r }: { r: Room }) {
                 {person.name}
                 {!!self && <small> · вы</small>}
               </strong>
-              <span>
-                {!online
-                  ? 'Офлайн'
-                  : person.dnd
-                    ? 'Не беспокоить'
-                    : (self ? r.flags : r.remote)?.joined
-                      ? 'В звонке'
-                      : (self ? r.flags : r.remote)?.activity === 'cinema'
-                        ? 'В кинотеатре'
-                        : 'В комнате'}
-              </span>
+              <span>{r.attendance(self?r.uid:r.partner)}</span><span>{r.status(self?r.uid:r.partner)}</span>
             </div>
           </div>
         )

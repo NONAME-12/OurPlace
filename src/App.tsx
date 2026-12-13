@@ -3,7 +3,7 @@ import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-ro
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { onValue, remove } from 'firebase/database'
 import {
-  Armchair,
+  Music2, MonitorSmartphone,
   Bell,
   CalendarDays,
   ChevronRight,
@@ -31,6 +31,8 @@ import { Avatar, Logo, Modal } from './ui/common'
 import { Cameras, CallBar, RemoteAudio, Stream } from './ui/Call'
 import { Chat } from './ui/Chat'
 import { TheaterRoom } from './ui/Cinema'
+import { Devices } from './ui/Devices'
+import { Indicators } from './ui/Indicators'
 import { Music } from './ui/Music'
 import { GamePage } from './ui/Game'
 import { ContinueWatching, HomePlans, Library } from './ui/Library'
@@ -38,12 +40,13 @@ import { Invitations, InviteCard, InviteDialog } from './ui/Invites'
 import { Settings } from './ui/Settings'
 
 const nav = [
-  ['home', 'Наш дом', House],
-  ['cinema', 'Кинотеатр', Clapperboard],
-  ['lounge', 'Гостиная', Armchair],
+  ['home', 'Вместе', House],
+  ['cinema', 'Просмотр', Clapperboard],
+  ['lounge', 'Музыка', Music2],
   ['plans', 'Планы', CalendarDays],
   ['memories', 'Воспоминания', Images],
-  ['games', 'Игровая', Gamepad2],
+  ['games', 'Игры', Gamepad2],
+  ['devices','Устройства',MonitorSmartphone],
   ['settings', 'Настройки', Settings2],
 ] as const
 function Home({ r, invite }: { r: Room; invite: () => void }) {
@@ -70,7 +73,7 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
         <div className="hero-copy">
           <span className="eyebrow">
             <Ticket size={15} />
-            Наш кинотеатр
+            Совместный просмотр
           </span>
           <h2>
             Киновечер
@@ -92,16 +95,7 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
         <h2>Наше пространство</h2>
       </div>
       <div className="home-cards">
-        <Link className="home-card" to="/lounge">
-          <span className="tile-icon rose">
-            <Armchair />
-          </span>
-          <div>
-            <h3>Гостиная</h3>
-            <p>Поговорить вдвоем</p>
-          </div>
-          <ChevronRight size={17} />
-        </Link>
+        <Link className="home-card" to="/devices"><span className="tile-icon rose"><MonitorSmartphone/></span><div><h3>Мои устройства</h3><p>{r.status(r.uid)||'Статус и подключение'}</p></div><ChevronRight size={17}/></Link>
         <HomePlans r={r} />
       </div>
       <section className="together">
@@ -110,26 +104,30 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
           <Avatar person={r.other} online={!!r.remote} />
         </div>
         <div className="grow">
-          <h3>{r.remote ? 'Вы оба в комнате' : 'Место для партнера'}</h3>
-          <p>{r.remote ? r.other.name + ' сейчас онлайн' : 'Пригласите провести вечер вместе.'}</p>
+          <h3>{r.other.name} · {r.attendance(r.partner)}</h3>
+          <p>{r.status(r.partner)||r.attendance(r.uid)}</p>
         </div>
         <button onClick={invite}>
           <Heart size={16} />
           Позвать к себе
         </button>
       </section>
+      {r.flags.joined&&<Cameras r={r}/>}
+      {(r.flags.screen||(r.flags.joined&&r.remote?.screen))&&<section className="section"><h2>Демонстрация экрана</h2><Stream label="Демонстрация экрана" stream={r.flags.screen?r.streams.screen:r.voice?.link.remoteStreams.screen} muted/><p>{(r.flags.screen?r.flags.screenAudio:r.remote?.screenAudio)?'Звук экрана включен':'Без звука экрана. Попробуйте показать вкладку со звуком.'}</p></section>}
     </>
   )
 }
 function Shell({ r, logout }: { r: Room; logout: () => void }) {
   useSyncExternalStore(r.subscribe, r.snapshot)
-  const path = useLocation().pathname.split('/')[1] || 'home',
+  const route=useLocation()
+  const path = route.pathname.split('/')[1] || 'home',
     name = nav.find(([id]) => id === path)?.[1] || 'Приглашения'
   const [invite, setInvite] = useState(false),
     [aside, setAside] = useState(() => window.innerWidth >= 1100),
     [more, setMore] = useState(false),
     [engine, setEngine] = useState<Cinema | null>(null),
     [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null)
+  useEffect(()=>{if(route.search.includes('chat=1'))setAside(true)},[route])
   const engineRef = useCallback((c: Cinema | null) => setEngine(c), [])
   const [, refresh] = useState(0)
   useEffect(() => {
@@ -137,7 +135,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     return () => clearInterval(id)
   }, [])
   useEffect(() => {
-    r.activity(nav.some(([id]) => id === path) ? path : 'invites')
+    r.activity(path==='devices'?'settings':nav.some(([id]) => id === path) ? path : 'invites')
     setMore(false)
   }, [r, path])
   useEffect(() => {
@@ -198,15 +196,17 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
       <span>{label}</span>
     </Link>
   )
+  if(r.revoked)return <main className="gate"><div className="gate-form"><h2>Сессия завершена</h2><button onClick={logout}>Выйти из аккаунта</button></div></main>
   return (
     <div className={'shell ' + (aside ? 'with-aside' : '')}>
+      <Indicators r={r} pending={!!pending}/>
       <nav className="rail">
         <Link className="rail-brand" aria-label="OurPlace — на главную" to="/home">
           <Logo />
         </Link>
-        <div className="rail-links">{nav.slice(0, 6).map(navLink)}</div>
+        <div className="rail-links">{nav.slice(0, 7).map(navLink)}</div>
         <div className="rail-foot">
-          {nav.slice(6).map(navLink)}
+          {nav.slice(7).map(navLink)}
           <Avatar person={r.me} online={r.online} />
         </div>
       </nav>
@@ -247,7 +247,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
           )}
           {r.online && !r.primary && r.sessions[r.uid] && (
             <p className="notice">
-              Медиа управляются в первой вкладке. Здесь доступны чат и приглашения.
+              Медиа управляются в первой вкладке. <Link to="/devices">Перенести голос или просмотр</Link>
             </p>
           )}
           {update && (
@@ -273,7 +273,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               </button>
             </div>
           )}
-          {pending && !r.me.dnd && path !== 'invites' && <InviteCard r={r} i={incoming} />}
+          {pending && r.prefs.events.invite!==false && !r.me.dnd && path !== 'invites' && <InviteCard r={r} i={incoming} />}
           {outgoing && inviteStatus(outgoing, r.now()) === 'pending' && path !== 'invites' && (
             <InviteCard r={r} i={outgoing} />
           )}
@@ -283,59 +283,17 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               Перейти к фильму «{r.movie.title}»<ChevronRight size={15} />
             </Link>
           )}
-          {r.remote?.screen && r.flags.joined && path !== 'lounge' && (
-            <Link to="/lounge" className="notice">
-              Партнер показывает экран. Открыть гостиную
+          {r.remote?.screen && r.flags.joined && path !== 'home' && (
+            <Link to="/home" className="notice">
+              Партнер показывает экран. Открыть
             </Link>
           )}
           <TheaterRoom r={r} visible={path === 'cinema'} onEngine={engineRef} />
           <Routes>
             <Route path="/home" element={<Home r={r} invite={() => setInvite(true)} />} />
             <Route path="/cinema" element={null} />
-            <Route
-              path="/lounge"
-              element={
-                <>
-                  <div className="page-title">
-                    <div>
-                      <p className="eyebrow">
-                        <Armchair size={14} />
-                        Голос и видео
-                      </p>
-                      <h1>Гостиная</h1>
-                    </div>
-                  </div>
-                  <Cameras r={r} />
-                  {(r.flags.screen || (r.remote?.screen && r.flags.joined)) && (
-                    <section className="section">
-                      <h2>Демонстрация экрана</h2>
-                      <Stream
-                        label="Демонстрация экрана"
-                        stream={r.flags.screen ? r.streams.screen : r.peers?.call.remoteStreams.screen}
-                        muted
-                      />
-                      <p>
-                        {(r.flags.screen ? r.flags.screenAudio : r.remote?.screenAudio)
-                          ? 'Звук экрана включен'
-                          : 'Без звука экрана'}
-                      </p>
-                    </section>
-                  )}
-                  <div className="section">
-                    <h2>
-                      <Armchair />
-                      Голосовая связь
-                    </h2>
-                    <p>
-                      {r.flags.joined
-                        ? 'Вы в звонке. Микрофон и камеру можно включать отдельно.'
-                        : 'Подключитесь к звонку и включите нужные устройства на нижней панели.'}
-                    </p>
-                  </div>
-                  <Music r={r} />
-                </>
-              }
-            />
+            <Route path="/devices" element={<Devices r={r}/>}/>
+            <Route path="/lounge" element={<><h1>Музыка</h1><Music r={r}/></>}/>
             <Route
               path="/plans"
               element={
@@ -358,7 +316,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               path="/games"
               element={
                 <>
-                  <h1>Игровая</h1>
+                  <h1>Игры</h1>
                   <GamePage r={r} />
                 </>
               }

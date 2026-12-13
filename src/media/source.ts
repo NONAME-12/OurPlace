@@ -60,7 +60,11 @@ export class Receiver {
     this.video.src = this.url
     await opened
     this.ms.duration = this.manifest.duration
-    for (const t of this.manifest.tracks) this.buffers.set(t.id, this.ms.addSourceBuffer(t.mime))
+    for(const t of this.manifest.tracks){
+      const buffer=this.ms.addSourceBuffer(t.mime)
+      if(this.manifest.offset)buffer.timestampOffset=this.manifest.offset
+      this.buffers.set(t.id,buffer)
+    }
   }
   private event(target: EventTarget, name: string) {
     return new Promise<void>((resolve, reject) => {

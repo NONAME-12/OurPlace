@@ -24,7 +24,7 @@ export class IndexedMp4 {
   private init: { id: number; buffer: ArrayBuffer }[] = []
   private initCursor = 0
   manifest!: Manifest
-  constructor(private file: Blob) {}
+  constructor(private file: Pick<Blob,'size'> & {slice:(start:number,end:number)=>Pick<Blob,'arrayBuffer'>}) {}
   async open() {
     let offset = 0
     while (offset < this.file.size) {

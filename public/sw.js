@@ -46,6 +46,8 @@ self.addEventListener('push', (event) =>
 )
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const to=event.notification.data?.to
+  if(['/plans','/home','/home?chat=1'].includes(to)){event.waitUntil(self.clients.openWindow(root+'#'+to));return}
   const id = event.notification.data?.id
   if (!/^[\w-]{16,80}$/.test(id)) return
   const url = root + '#/invites/' + id
