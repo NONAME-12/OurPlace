@@ -1,0 +1,7 @@
+Одна приватная комната для двоих, отдельный Windows Host, пульт с телефона, голос и синхронный просмотр. Сохранена прямая передача MP4. Добавлены потоковая обработка FFmpeg, роли устройств, Android, виджеты и поддержка дополнительных уведомлений.
+
+**Начните с [инструкции](https://github.com/NONAME-12/OurPlace/blob/v2.0.0-beta.1/README.md)**. Для настоящей комнаты создайте два аккаунта Firebase, примените правила и укажите hostUid. Введите публичный JSON в клиенты. Для Host установите FFmpeg и FFprobe, распакуйте всю папку и запустите OurPlace Host.exe. Веб-архив собран под /OurPlace/. APK имеет тестовую подпись. Для FCM потребуется своя сборка с google-services.json. В Scriptable вставьте OurPlace.js и введите ключ виджета.
+
+Проверены семь сквозных сценариев с Chromium и Electron. На локальной синтетической записи 1080p за 10 минут по 301 замеру максимальное расхождение было меньше 62 мс. APK устанавливался на эмулятор API 37. Компиляция iOS в CI выполняется без подписи. Физические устройства, фоновое аудио, интернет-сети, TURN, доставка провайдерами и расход батареи требуют отдельной проверки. PTT и CallKit не подключены.
+
+[Установка](https://github.com/NONAME-12/OurPlace/blob/v2.0.0-beta.1/docs/PLATFORMS.md) · [Результаты и ограничения](https://github.com/NONAME-12/OurPlace/blob/v2.0.0-beta.1/IMPLEMENTATION_STATUS.md) · [Откат](https://github.com/NONAME-12/OurPlace/blob/v2.0.0-beta.1/docs/UPGRADE.md) · [Версия 1.0](https://github.com/NONAME-12/OurPlace/releases/tag/v1.0.0)
