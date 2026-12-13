@@ -10,11 +10,13 @@ import {
   type Manifest,
 } from './protocol'
 import { type Source, Receiver } from './source'
-export type Feed=Pick<Source,'seek'|'next'|'close'>
-export type Transport=Pick<Room,'dc'|'maxMessage'|'uid'> & {
-  prefs:Pick<Room['prefs'],'behind'|'buffer'|'target'|'cap'>,
-  movie:{host:string;shared:boolean}|null, clock:{paused:boolean}|null,
-  voice?:Room['voice'], flags:{joined:boolean}
+export type Feed = Pick<Source, 'seek' | 'next' | 'close'>
+export type Transport = Pick<Room, 'dc' | 'maxMessage' | 'uid'> & {
+  prefs: Pick<Room['prefs'], 'behind' | 'buffer' | 'target' | 'cap'>
+  movie: { host: string; shared: boolean } | null
+  clock: { paused: boolean } | null
+  voice?: Room['voice']
+  flags: { joined: boolean }
 }
 export interface BufferReport {
   ahead: number
@@ -320,8 +322,11 @@ export class Transfer {
       await ack(0, () => this.send('manifest', { manifest }))
       while (!signal.aborted) {
         if (this.room.clock?.paused === false) this.started = true
-        const bitrate=Math.max(this.segmentBitrate,manifest.size*8/manifest.duration/1e6)
-        const safeTarget=Math.min(this.room.prefs.target,Math.max(this.room.prefs.buffer+2,Math.floor(96*8/Math.max(1,bitrate))))
+        const bitrate = Math.max(this.segmentBitrate, (manifest.size * 8) / manifest.duration / 1e6)
+        const safeTarget = Math.min(
+          this.room.prefs.target,
+          Math.max(this.room.prefs.buffer + 2, Math.floor((96 * 8) / Math.max(1, bitrate))),
+        )
         const target = this.started ? safeTarget : this.room.prefs.buffer + 2
         if (this.ackAhead >= target || (this.ackFull && this.ackAhead > 3)) {
           await new Promise((r) => setTimeout(r, 180))

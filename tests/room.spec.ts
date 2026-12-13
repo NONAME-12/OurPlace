@@ -1,4 +1,4 @@
-import { _electron,expect, test, type Browser, type Page } from '@playwright/test'
+import { _electron, expect, test, type Browser, type Page } from '@playwright/test'
 import { statSync, writeFileSync } from 'node:fs'
 const base = 'http://127.0.0.1:5183/'
 const roomDb = 'http://127.0.0.1:9100/rooms/main/'
@@ -6,7 +6,16 @@ const ns = '?ns=demo-ourplace-e2e-default-rtdb'
 async function clean() {
   // Only the dedicated loopback emulator used by this test suite.
   for (const path of [
-    'controls','catalog','mediaHost','hostWire','hostWatch','cast','hostHistory','availability','revoked','movie',
+    'controls',
+    'catalog',
+    'mediaHost',
+    'hostWire',
+    'hostWatch',
+    'cast',
+    'hostHistory',
+    'availability',
+    'revoked',
+    'movie',
     'clock',
     'history',
     'invites',
@@ -418,70 +427,122 @@ test('Мобильная навигация, сохранение плана, з
     await ctx.close()
   }
 })
-test('Независимый вход без устройств, ожидание и перенос голоса',async({browser})=>{
- const a=await login(browser,1),b=await login(browser,2),phone=await login(browser,1,412)
- try{
-   const A=a.page,B=b.page,P=phone.page
-   for(const p of [A,B]){
-     await p.getByRole('button',{name:'Войти в комнату'}).click()
-     for(const name of ['Микрофон','Камера'])await expect(p.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','false')
-   }
-   await expect(B.getByText('Голос подключён')).toBeVisible()
-   await A.getByRole('button',{name:'Микрофон',exact:true}).click()
-   await expect(A.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','true')
-   await P.goto(base+'#/devices')
-   await P.getByRole('button',{name:'Перенести голос сюда'}).click()
-   await expect(A.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','false')
-   await expect(P.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','false')
-   await P.getByLabel('Статус',{exact:true}).selectOption('wait')
-   await P.getByLabel('Подпись').fill('Пью чай')
-   await P.getByRole('button',{name:'Сохранить статус'}).click()
-   await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
-   await A.close()
-   await expect(B.getByText('Голос подключён')).toBeVisible()
-   await P.close()
-   await expect(B.getByText('Партнер офлайн')).toBeVisible()
-   await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
- }finally{await Promise.all([a.ctx.close(),b.ctx.close(),phone.ctx.close()])}
-})
-test('Windows Host — два зрителя, управление с телефона и голос',async({browser})=>{
- test.setTimeout(180000)
- const host=await _electron.launch({args:['host/main.cjs','--disable-gpu','--no-sandbox'],env:{...process.env,OURPLACE_HOST_TEST:'1'}})
- const desk=await host.firstWindow()
- desk.on('pageerror',e=>console.error('host page',e.message))
- try{
- await desk.getByRole('button',{name:'Войти как участник 1'}).click()
- await expect(desk.getByText('Хост в сети')).toBeVisible({timeout:35000})
- const a=await login(browser,1,412),b=await login(browser,2,430)
- try{
-  const A=a.page,B=b.page
-  for(const p of [A,B]){
-   await cinema(p)
-   await p.getByRole('button',{name:'Микрофон',exact:true}).click()
-   await expect(p.getByRole('button',{name:'Микрофон',exact:true})).toHaveAttribute('aria-pressed','true')
+test('Независимый вход без устройств, ожидание и перенос голоса', async ({ browser }) => {
+  const a = await login(browser, 1),
+    b = await login(browser, 2),
+    phone = await login(browser, 1, 412)
+  try {
+    const A = a.page,
+      B = b.page,
+      P = phone.page
+    for (const p of [A, B]) {
+      await p.getByRole('button', { name: 'Войти в комнату' }).click()
+      for (const name of ['Микрофон', 'Камера'])
+        await expect(p.getByRole('button', { name, exact: true })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        )
+    }
+    await expect(B.getByText('Голос подключён')).toBeVisible()
+    await A.getByRole('button', { name: 'Микрофон', exact: true }).click()
+    await expect(A.getByRole('button', { name: 'Микрофон', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await P.goto(base + '#/devices')
+    await P.getByRole('button', { name: 'Перенести голос сюда' }).click()
+    await expect(A.getByRole('button', { name: 'Микрофон', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await expect(P.getByRole('button', { name: 'Микрофон', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await P.getByLabel('Статус', { exact: true }).selectOption('wait')
+    await P.getByLabel('Подпись').fill('Пью чай')
+    await P.getByRole('button', { name: 'Сохранить статус' }).click()
+    await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
+    await A.close()
+    await expect(B.getByText('Голос подключён')).toBeVisible()
+    await P.close()
+    await expect(B.getByText('Партнер офлайн')).toBeVisible()
+    await expect(B.getByText(/Жду тебя · Пью чай/).first()).toBeVisible()
+  } finally {
+    await Promise.all([a.ctx.close(), b.ctx.close(), phone.ctx.close()])
   }
-  await A.getByPlaceholder('Поиск по библиотеке').fill('tail')
-  await A.locator('.cover').filter({hasText:'tail'}).first().click()
-  await A.getByRole('button',{name:'Запустить с ноутбука'}).click()
-  for(const p of [A,B])await p.getByRole('button',{name:'Смотреть на этом устройстве'}).click()
-  const time=(p:Page)=>p.getByLabel('Фильм с ноутбука').evaluate(v=>(v as HTMLVideoElement).currentTime)
-  await expect.poll(()=>time(B),{timeout:45000}).toBeGreaterThan(1)
-  await expect.poll(()=>time(A)).toBeGreaterThan(1)
-  await expect.poll(()=>B.getByLabel('Звук партнера',{exact:true}).evaluate(el=>((el as HTMLVideoElement).srcObject as MediaStream)?.getAudioTracks().some(t=>!t.muted))).toBeTruthy()
-  await A.getByRole('button',{name:'Приостановить хост'}).click()
-  const slider=A.getByLabel('Позиция на хосте')
-  await slider.fill('120')
-  await slider.dispatchEvent('pointerup')
-  await expect.poll(()=>time(B),{timeout:25000}).toBeCloseTo(120,0)
-  await A.getByRole('button',{name:'Продолжить с хоста'}).click()
-  await expect.poll(()=>time(A),{timeout:25000}).toBeGreaterThan(121)
-  console.log('Хост',await A.getByTestId('cast-status').innerText(),await B.getByTestId('cast-status').innerText())
-  await A.getByRole('button',{name:'Остановить хост',exact:true}).click()
-  await expect(B.getByLabel('Фильм с ноутбука')).toHaveCount(0)
- }catch(e){
-   console.log('Host',await desk.locator('body').innerText())
-   for(const p of [a.page,b.page])console.log('Viewer',await p.locator('body').innerText())
-   throw e
- }finally{await a.ctx.close();await b.ctx.close()}
- }finally{await host.close()}
+})
+test('Windows Host — два зрителя, управление с телефона и голос', async ({ browser }) => {
+  test.setTimeout(180000)
+  const host = await _electron.launch({
+    args: ['host/main.cjs', '--disable-gpu', '--no-sandbox'],
+    env: { ...process.env, OURPLACE_HOST_TEST: '1' },
+  })
+  const desk = await host.firstWindow()
+  desk.on('pageerror', (e) => console.error('host page', e.message))
+  try {
+    await desk.getByRole('button', { name: 'Войти как участник 1' }).click()
+    await expect(desk.getByText('Хост в сети')).toBeVisible({ timeout: 35000 })
+    const a = await login(browser, 1, 412),
+      b = await login(browser, 2, 430)
+    try {
+      const A = a.page,
+        B = b.page
+      for (const p of [A, B]) {
+        await cinema(p)
+        await p.getByRole('button', { name: 'Микрофон', exact: true }).click()
+        await expect(p.getByRole('button', { name: 'Микрофон', exact: true })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        )
+      }
+      await A.getByPlaceholder('Поиск по библиотеке').fill('tail')
+      await A.locator('.cover').filter({ hasText: 'tail' }).first().click()
+      await A.getByRole('button', { name: 'Запустить с ноутбука' }).click()
+      for (const p of [A, B])
+        await p.getByRole('button', { name: 'Смотреть на этом устройстве' }).click()
+      const time = (p: Page) =>
+        p.getByLabel('Фильм с ноутбука').evaluate((v) => (v as HTMLVideoElement).currentTime)
+      await expect.poll(() => time(B), { timeout: 45000 }).toBeGreaterThan(1)
+      await expect.poll(() => time(A)).toBeGreaterThan(1)
+      await expect
+        .poll(() =>
+          B.getByLabel('Звук партнера', { exact: true }).evaluate((el) =>
+            ((el as HTMLVideoElement).srcObject as MediaStream)?.getAudioTracks().some((t) => !t.muted),
+          ),
+        )
+        .toBeTruthy()
+      await A.getByRole('button', { name: 'Приостановить хост' }).click()
+      const slider = A.getByLabel('Позиция на хосте')
+      await slider.fill('120')
+      await slider.dispatchEvent('pointerup')
+      await expect.poll(() => time(B), { timeout: 25000 }).toBeCloseTo(120, 0)
+      await A.getByRole('button', { name: 'Продолжить с хоста' }).click()
+      await expect.poll(() => time(A), { timeout: 25000 }).toBeGreaterThan(121)
+      console.log(
+        'Хост',
+        await A.getByTestId('cast-status').innerText(),
+        await B.getByTestId('cast-status').innerText(),
+      )
+      await A.getByRole('button', { name: 'Остановить хост', exact: true }).click()
+      await expect(B.getByLabel('Фильм с ноутбука')).toHaveCount(0)
+      await A.getByLabel('Преобразовать в H.264').check()
+      await A.getByLabel('Начать без партнёра').check()
+      await A.getByRole('button', { name: 'Запустить с ноутбука' }).click()
+      await A.getByRole('button', { name: 'Смотреть на этом устройстве' }).click()
+      await expect.poll(() => time(A), { timeout: 35000 }).toBeGreaterThan(1)
+      await expect(A.getByTestId('cast-status')).toContainText('encode')
+      await A.getByRole('button', { name: 'Остановить хост', exact: true }).click()
+      await expect(A.getByLabel('Фильм с ноутбука')).toHaveCount(0)
+    } catch (e) {
+      console.log('Host', await desk.locator('body').innerText())
+      for (const p of [a.page, b.page]) console.log('Viewer', await p.locator('body').innerText())
+      throw e
+    } finally {
+      await a.ctx.close()
+      await b.ctx.close()
+    }
+  } finally {
+    await host.close()
+  }
 })

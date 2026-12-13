@@ -71,3 +71,39 @@ test('Фрагмент собирается по смещениям в пред�
     true,
   )
 })
+test('Публичная настройка комнаты ограничена адресами Firebase и HTTPS', async () => {
+  const { validateSetup } = await import('../src/core/setup.ts')
+  const c = {
+    projectId: 'demo-public',
+    authDomain: 'demo-public.firebaseapp.com',
+    apiKey: 'x'.repeat(32),
+    appId: '1:123:web:abcdef',
+    databaseURL: 'https://demo-public-default-rtdb.europe-west1.firebasedatabase.app',
+    workerUrl: 'https://app.example.org',
+  }
+  assert.equal(validateSetup(JSON.stringify(c)).projectId, c.projectId)
+  for (const diff of [
+    { databaseURL: 'https://other.invalid' },
+    { workerUrl: 'http://anywhere.invalid' },
+    { workerUrl: 'https://test@test.invalid' },
+    { private_key: 'bad' },
+    { projectId: 'different' },
+  ])
+    assert.throws(() => validateSetup(JSON.stringify({ ...c, ...diff })))
+})
+test('Просроченная сессия исключается, роли голоса и просмотра независимы', async () => {
+  const { device, activeSessions } = await import('../src/core/model.ts')
+  const { a } = activeSessions(
+    {
+      a: {
+        old: { since: 1, joined: true, voiceAt: 160000 },
+        viewer: { since: 150000, playAt: 190000 },
+        phone: { since: 140000, joined: true, voiceAt: 155000 },
+      },
+    },
+    200000,
+  )
+  assert.equal(device(a, 'voiceAt'), 'phone')
+  assert.equal(device(a, 'playAt'), 'viewer')
+  assert.ok(!a.old)
+})

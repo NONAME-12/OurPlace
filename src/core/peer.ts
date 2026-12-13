@@ -89,7 +89,10 @@ class Link {
     // Replacing a track cannot reorder SDP sections during simultaneous joins.
     if (kind === 'call' && !this.polite) {
       for (const track of ['audio', 'video', 'audio', 'video'])
-        p.addTransceiver(track, { direction: 'sendrecv' })
+        p.addTransceiver(track, {
+          direction: 'sendrecv',
+          ...(track === 'audio' ? { sendEncodings: [{ priority: 'high' as RTCPriorityType }] } : {}),
+        })
     }
     if (kind === 'film') {
       const attach = (dc: RTCDataChannel) => {
@@ -265,38 +268,65 @@ class Link {
   }
 }
 
-let relayTicket:Promise<RTCIceServer[]>|undefined
-let validUntil=0
-export async function rtcConfig(mode:string,notice:(s:string)=>void):Promise<RTCConfiguration>{
- const config:RTCConfiguration={iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]}
- if(mode==='direct')return config
- try{
-  if(!workerUrl)throw Error()
-  if(!relayTicket||Date.now()>validUntil){
-    validUntil=Date.now()+40*60000
-    relayTicket=api('turn-credentials').then(v=>v.iceServers).catch(e=>{relayTicket=undefined;throw e})
+let relayTicket: Promise<RTCIceServer[]> | undefined
+let validUntil = 0
+export async function rtcConfig(mode: string, notice: (s: string) => void): Promise<RTCConfiguration> {
+  const config: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }
+  if (mode === 'direct') return config
+  try {
+    if (!workerUrl) throw Error()
+    if (!relayTicket || Date.now() > validUntil) {
+      validUntil = Date.now() + 40 * 60000
+      relayTicket = api('turn-credentials', window.ourPlaceHost ? { client: 'host' } : {})
+        .then((v) => v.iceServers)
+        .catch((e) => {
+          relayTicket = undefined
+          throw e
+        })
+    }
+    return { iceServers: await relayTicket, iceTransportPolicy: mode === 'relay' ? 'relay' : 'all' }
+  } catch {
+    if (mode === 'relay') throw Error('Для relay нужен настроенный TURN. Проверьте Worker.')
+    notice('TURN недоступен. Пробуем прямое соединение.')
+    return config
   }
-  return {iceServers:await relayTicket,iceTransportPolicy:mode==='relay'?'relay':'all'}
- }catch{
-  if(mode==='relay')throw Error('Для relay нужен настроенный TURN. Проверьте Worker.')
-  notice('TURN недоступен. Пробуем прямое соединение.')
-  return config
- }
 }
 export class Peers {
- readonly link:Link
- private timer:ReturnType<typeof setInterval>
- private refresh?:ReturnType<typeof setInterval>
- static async create(o:Options,kind:Kind){return new Peers(o,kind,await rtcConfig(o.mode,o.notice))}
- private constructor(o:Options,kind:Kind,config:RTCConfiguration){
-  this.link=new Link(kind,o,config)
-  this.timer=setInterval(()=>void this.link.measure().then(o.change).catch(()=>{}),2500)
-  if(o.mode!=='direct')this.refresh=setInterval(()=>void rtcConfig(o.mode,o.notice).then(c=>{
-   if(this.link.pc.signalingState==='closed')return
-   this.link.pc.setConfiguration(c)
-   this.link.pc.restartIce()
-  }).catch(()=>o.notice('Не удалось обновить TURN')),45*60000)
- }
- publish(enabled:boolean){this.link.publish(enabled)}
- close(){clearInterval(this.timer);clearInterval(this.refresh);this.link.close()}
+  readonly link: Link
+  private timer: ReturnType<typeof setInterval>
+  private refresh?: ReturnType<typeof setInterval>
+  static async create(o: Options, kind: Kind) {
+    return new Peers(o, kind, await rtcConfig(o.mode, o.notice))
+  }
+  private constructor(o: Options, kind: Kind, config: RTCConfiguration) {
+    this.link = new Link(kind, o, config)
+    this.timer = setInterval(
+      () =>
+        void this.link
+          .measure()
+          .then(o.change)
+          .catch(() => {}),
+      2500,
+    )
+    if (o.mode !== 'direct')
+      this.refresh = setInterval(
+        () =>
+          void rtcConfig(o.mode, o.notice)
+            .then((c) => {
+              if (this.link.pc.signalingState === 'closed') return
+              this.link.pc.setConfiguration(c)
+              this.link.pc.restartIce()
+            })
+            .catch(() => o.notice('Не удалось обновить TURN')),
+        45 * 60000,
+      )
+  }
+  publish(enabled: boolean) {
+    this.link.publish(enabled)
+  }
+  close() {
+    clearInterval(this.timer)
+    clearInterval(this.refresh)
+    this.link.close()
+  }
 }

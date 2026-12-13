@@ -4,9 +4,10 @@
   "description": "Приватная комната для звонков и совместного просмотра",
   "scripts": {
     "dev": "vite",
-    "host:build":"node scripts/host-build.mjs",
-    "mobile:sync":"npm run build && cap sync",
-    "test:host":"node --test tests/host.test.mjs",
+    "host:check": "node scripts/host-check.mjs",
+    "host:build": "node scripts/host-build.mjs",
+    "mobile:sync": "npm run build && cap sync",
+    "test:host": "node --test tests/host.test.mjs",
     "local": "node scripts/local.mjs",
     "demo": "vite --mode demo",
     "build": "tsc --noEmit && vite build",
