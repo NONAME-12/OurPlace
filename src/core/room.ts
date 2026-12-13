@@ -110,12 +110,11 @@ export class Room {
     if (!present)
       return Object.keys(sessions || {}).length ? 'В сети · вне комнаты' : 'Устройство офлайн'
     const partner = uid === this.uid ? this.partner : this.uid
-    const state =
-      present.speaking && present.mic
+    const state = !device(this.sessions[partner], 'voiceAt')
+      ? 'Ждёт в комнате'
+      : present.speaking && present.mic
         ? 'Говорит'
-        : !device(this.sessions[partner], 'voiceAt')
-          ? 'Ждёт в комнате'
-          : 'В комнате'
+        : 'В комнате'
     return (
       state +
       ' · ' +

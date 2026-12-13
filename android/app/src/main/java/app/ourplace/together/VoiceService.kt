@@ -18,10 +18,18 @@ class VoiceService : Service() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var oldMode=AudioManager.MODE_NORMAL
     private var previousRoute=""
-    private var request: AudioFocusRequest?=null
-    private val focus = AudioManager.OnAudioFocusChangeListener { change ->
-        if(change==AudioManager.AUDIOFOCUS_LOSS || change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-            RoomPlugin.current.get()?.action("mute")
+    // Chromium owns playback focus for both the remote WebRTC track and the movie.
+    // A second focus owner in this service receives LOSS when the movie starts.
+    // Only an actual phone interruption or an explicit control should mute capture.
+    private var stopObserving: (() -> Unit)? = null
+    private fun observePhoneCalls() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            if (hasMic && (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE))
+                RoomPlugin.current.get()?.action("mute")
+        }
+        audio.addOnModeChangedListener(mainExecutor, listener)
+        stopObserving = { audio.removeOnModeChangedListener(listener) }
     }
     override fun onBind(i:Intent?)=null
     override fun onCreate(){
@@ -75,14 +83,7 @@ class VoiceService : Service() {
         try{
             ServiceCompat.startForeground(this,47,note,type)
             if(!started){
-                if(Build.VERSION.SDK_INT>=26){
-                    val req=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setOnAudioFocusChangeListener(focus).build()
-                    request=req
-                    audio.requestAudioFocus(req)
-                }else audio.requestAudioFocus(focus,AudioManager.STREAM_VOICE_CALL,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                observePhoneCalls()
                 audio.mode=AudioManager.MODE_IN_COMMUNICATION
             }
             started=true
@@ -93,11 +94,11 @@ class VoiceService : Service() {
     }
     @Suppress("DEPRECATION")
     override fun onDestroy(){
+        stopObserving?.invoke()
+        stopObserving = null
         if(started){
             if(Build.VERSION.SDK_INT>=31)audio.clearCommunicationDevice() else audio.isSpeakerphoneOn=false
-            if(Build.VERSION.SDK_INT>=26)request?.let{audio.abandonAudioFocusRequest(it)}
-            else audio.abandonAudioFocus(focus)
-            audio.mode=oldMode
+            if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) audio.mode = oldMode
         }
         started=false; hasMic=false
         super.onDestroy()

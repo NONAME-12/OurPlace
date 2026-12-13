@@ -119,7 +119,7 @@ function Home({ r, invite }: { r: Room; invite: () => void }) {
           <h3>
             {r.other.name} · {r.attendance(r.partner)}
           </h3>
-          <p>{r.status(r.partner) || r.attendance(r.uid)}</p>
+          <p>{r.status(r.partner) || 'Вы · ' + r.attendance(r.uid)}</p>
         </div>
         <button onClick={invite}>
           <Heart size={16} />
