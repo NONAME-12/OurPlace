@@ -12,6 +12,8 @@ group.new_file('Info.plist')
 group.new_file('Presence.entitlements')
 widget.build_configurations.each do |c|
   c.build_settings.merge!({
+    'PRODUCT_NAME' => 'Presence',
+    'PRODUCT_MODULE_NAME' => 'Presence',
     'PRODUCT_BUNDLE_IDENTIFIER' => 'app.ourplace.together.Presence',
     'INFOPLIST_FILE' => 'Presence/Info.plist',
     'CODE_SIGN_ENTITLEMENTS' => 'Presence/Presence.entitlements',

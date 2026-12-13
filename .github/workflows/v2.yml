@@ -83,7 +83,12 @@ jobs:
       - name: Compile iOS client and widget for the simulator
         run: |
           set -o pipefail
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/derived CODE_SIGNING_ALLOWED=NO build | tail -100
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .local/derived CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/ourplace-ios.log" 2>&1 || {
+            grep -e 'error:' -e 'BUILD FAILED' "$RUNNER_TEMP/ourplace-ios.log" | tail -80
+            tail -20 "$RUNNER_TEMP/ourplace-ios.log"
+            exit 1
+          }
+          tail -3 "$RUNNER_TEMP/ourplace-ios.log"
           test -d .local/derived/Build/Products/Debug-iphonesimulator/App.app/PlugIns/Presence.appex
   beta:
     needs: [verify, android, windows, ios]
