@@ -1,9 +1,12 @@
 {
   "name": "ourplace",
-  "version": "1.0.0",
+  "version": "2.0.0-beta.1",
   "description": "Приватная комната для звонков и совместного просмотра",
   "scripts": {
     "dev": "vite",
+    "host:build":"node scripts/host-build.mjs",
+    "mobile:sync":"npm run build && cap sync",
+    "test:host":"node --test tests/host.test.mjs",
     "local": "node scripts/local.mjs",
     "demo": "vite --mode demo",
     "build": "tsc --noEmit && vite build",
@@ -36,6 +39,12 @@
   "homepage": "https://github.com/NONAME-12/OurPlace#readme",
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/push-notifications": "^8.1.3",
     "@fontsource-variable/inter": "^5.3.1",
     "firebase": "^13.5.0",
     "jose": "^6.3.1",
@@ -46,6 +55,8 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@electron/packager": "^20.3.1",
     "@eslint/js": "^9.39.5",
     "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.66.0",
@@ -54,6 +65,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/youtube": "^0.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.7.0",
     "eslint": "^9.39.5",
     "firebase-tools": "^15.39.0",
     "globals": "^17.15.0",

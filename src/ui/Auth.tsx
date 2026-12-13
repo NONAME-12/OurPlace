@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
 import { ArrowRight, ChevronRight, KeyRound, LockKeyhole, Ticket } from 'lucide-react'
-import { appName, auth, configured, demo } from '../core/config'
+import { appName, auth, configured, demo, setup } from '../core/config'
+import {setupKey,validateSetup} from '../core/setup'
 import { Logo } from './common'
 export function AuthPage({ denied = '', loading = false }: { denied?: string; loading?: boolean }) {
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false)
+  const [json,setJson]=useState('')
   const login = async (e?: FormEvent, seat?: number) => {
     e?.preventDefault()
     setBusy(true)
@@ -64,19 +66,19 @@ export function AuthPage({ denied = '', loading = false }: { denied?: string; lo
           ) : !configured ? (
             <>
               <h2>Подключите свою комнату</h2>
-              <p>
-                Для входа укажите публичные настройки Firebase из вашего проекта и соберите приложение.
-              </p>
-              <ol>
-                <li>Создайте два аккаунта Email/Password.</li>
-                <li>Добавьте их UID в список участников и примените правила базы.</li>
-                <li>
-                  Заполните <code>VITE_FIREBASE_*</code> перед сборкой.
-                </li>
-              </ol>
+              <p>Вставьте публичную конфигурацию от владельца комнаты. Не используйте ключ служебного аккаунта. Сохраните настройки только на своём устройстве.</p>
+              <form onSubmit={e=>{e.preventDefault();try{
+                const values=validateSetup(json)
+                localStorage.setItem(setupKey,JSON.stringify(values))
+                location.reload()
+              }catch(e){setMessage((e as Error).message)}}}>
+               <label>Настройки комнаты · JSON<textarea required rows={4} maxLength={4096} spellCheck={false} value={json} placeholder={'{"projectId": "…", "apiKey": "…", …}'} onChange={e=>setJson(e.target.value)}/></label>
+               {message&&<p role="alert">{message}</p>}
+               <button className="primary">Сохранить и продолжить</button>
+              </form>
               <a
                 className="btn primary"
-                href="https://github.com/NONAME-12/OurPlace#readme"
+                href="https://github.com/NONAME-12/OurPlace/tree/develop/v2#readme"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -94,6 +96,7 @@ export function AuthPage({ denied = '', loading = false }: { denied?: string; lo
             <>
               <h2>С возвращением</h2>
               <p>Войдите в вашу приватную комнату.</p>
+              {setup&&<details><summary>{setup.projectId} · настройки подключения</summary><p>{setup.databaseURL}<br/>{setup.workerUrl}</p><button onClick={()=>{localStorage.removeItem(setupKey);location.reload()}}>Сбросить подключение</button></details>}
               <form onSubmit={login}>
                 <label>
                   Электронная почта

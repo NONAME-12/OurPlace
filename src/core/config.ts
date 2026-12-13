@@ -1,13 +1,15 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getDatabase, connectDatabaseEmulator, ref } from 'firebase/database'
+import {readSetup} from './setup'
 const env = import.meta.env
 const e2e = import.meta.env.DEV && import.meta.env.MODE === 'e2e'
 export const demo = import.meta.env.DEV && (import.meta.env.MODE === 'demo' || e2e)
 const localProject = e2e ? 'demo-ourplace-e2e' : 'demo-ourplace'
 export const appName = env.VITE_APP_NAME || 'OurPlace'
-export const workerUrl = demo ? '' : env.VITE_WORKER_URL?.replace(/\/$/, '') || ''
-export const vapid = demo ? '' : env.VITE_VAPID_PUBLIC_KEY || ''
+export const setup = !demo && !env.VITE_FIREBASE_API_KEY ? readSetup() : null
+export const workerUrl = demo ? '' : (setup?.workerUrl || env.VITE_WORKER_URL)?.replace(/\/$/, '') || ''
+export const vapid = demo ? '' : setup?.vapid || env.VITE_VAPID_PUBLIC_KEY || ''
 const config = demo
   ? {
       apiKey: 'demo-only',
@@ -17,11 +19,11 @@ const config = demo
       appId: '1:000:web:demo',
     }
   : {
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      databaseURL: env.VITE_FIREBASE_DATABASE_URL,
-      appId: env.VITE_FIREBASE_APP_ID,
+      apiKey: setup?.apiKey || env.VITE_FIREBASE_API_KEY,
+      authDomain: setup?.authDomain || env.VITE_FIREBASE_AUTH_DOMAIN,
+      projectId: setup?.projectId || env.VITE_FIREBASE_PROJECT_ID,
+      databaseURL: setup?.databaseURL || env.VITE_FIREBASE_DATABASE_URL,
+      appId: setup?.appId || env.VITE_FIREBASE_APP_ID,
     }
 export const configured = Object.values(config).every(Boolean)
 const app = configured ? initializeApp(config) : undefined

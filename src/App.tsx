@@ -31,6 +31,7 @@ import { Avatar, Logo, Modal } from './ui/common'
 import { Cameras, CallBar, RemoteAudio, Stream } from './ui/Call'
 import { Chat } from './ui/Chat'
 import { TheaterRoom } from './ui/Cinema'
+import { HostDesk,RemoteLibrary } from './ui/Host'
 import { Devices } from './ui/Devices'
 import { Indicators } from './ui/Indicators'
 import { Music } from './ui/Music'
@@ -128,6 +129,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     [engine, setEngine] = useState<Cinema | null>(null),
     [update, setUpdate] = useState<ServiceWorkerRegistration | null>(null)
   useEffect(()=>{if(route.search.includes('chat=1'))setAside(true)},[route])
+  const [castActive,setCastActive]=useState(false)
   const engineRef = useCallback((c: Cinema | null) => setEngine(c), [])
   const [, refresh] = useState(0)
   useEffect(() => {
@@ -288,7 +290,8 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
               Партнер показывает экран. Открыть
             </Link>
           )}
-          <TheaterRoom r={r} visible={path === 'cinema'} onEngine={engineRef} />
+          <RemoteLibrary r={r} visible={path==='cinema'} hideLocal={setCastActive}/>
+            <TheaterRoom r={r} visible={path === 'cinema'&&!castActive} onEngine={engineRef} />
           <Routes>
             <Route path="/home" element={<Home r={r} invite={() => setInvite(true)} />} />
             <Route path="/cinema" element={null} />
@@ -451,6 +454,7 @@ export default function App() {
       ])
     await signOut(auth!)
   }
+  if(room&&window.ourPlaceHost)return <HostDesk r={room} logout={()=>void logout()}/>
   return room ? (
     <HashRouter>
       <Shell r={room} logout={() => void logout().catch((e) => room.notice(errorText(e)))} />

@@ -17,3 +17,13 @@ playwright-report/
 *.key
 *.p12
 *.tsbuildinfo
+release/
+*.jks
+*.keystore
+**/google-services.json
+**/GoogleService-Info.plist
+**/local.properties
+*.p8
+*.mobileprovision
+*.apk
+*.aab

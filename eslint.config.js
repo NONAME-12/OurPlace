@@ -4,7 +4,7 @@ import globals from 'globals'
 export default ts.config(
   {
     ignores: [
-      'dist/**',
+      'dist/**','android/**','ios/**','release/**',
       '**/.local/**',
       'test-results/**',
       'playwright-report/**',

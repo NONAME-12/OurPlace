@@ -29,6 +29,7 @@ for (const [index, name] of ['Первый участник', 'Второй уч
     await put('/profiles/' + account.localId, { name, avatar: index ? 'moon' : 'star', dnd: false })
 }
 await put('/members', members)
+await put('/hostUid',Object.keys(members)[0])
 console.log('Готовы два локальных аккаунта seat1 и seat2 @ourplace.test')
 async function put(path, value) {
   const r = await fetch(db + path + '.json' + ns, {

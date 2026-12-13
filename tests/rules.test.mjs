@@ -25,7 +25,7 @@ test('Только члены комнаты читают данные; клие
       'chat',
       'movie',
       'clock',
-      'profiles','availability','revoked/alice','mediaHost','cast','catalog','controls','hostLinks',
+      'profiles','availability','revoked/alice','mediaHost','cast','catalog','controls','hostWire/h','hostWatch/h','hostHistory','hostUid',
       'signals/alice/tab',
       'invites',
       'history',
@@ -147,4 +147,22 @@ test('Статус и отзыв сессии принадлежат самом�
  await assertFails(set(node('third','availability/alice'),value))
  await assertFails(set(node('bob','revoked/alice/s'),serverTimestamp()))
  await assertSucceeds(set(node('alice','revoked/alice/s'),serverTimestamp()))
+})
+test('Только владелец объявляет сервер и управляет им, посторонний не видит библиотеку',async()=>{
+ await admin(db=>set(ref(db,'rooms/main/hostUid'),'alice'))
+ const beacon={at:serverTimestamp(),since:serverTimestamp(),version:2,count:1}
+ const command={action:'seek',position:120,at:serverTimestamp(),session:'watch'}
+ for(const uid of ['bob','third',null]){
+  await assertFails(set(node(uid,'hostUid'),'bob'))
+  await assertFails(set(node(uid,'mediaHost/h'),beacon))
+  await assertFails(set(node(uid,'controls/h/test'),command))
+  await assertFails(set(node(uid,'catalog/h/film'),{path:'C:/'}))
+ }
+ await assertSucceeds(set(node('alice','mediaHost/h'),beacon))
+ await assertSucceeds(set(node('alice','controls/h/test'),command))
+ await assertFails(set(node('alice','controls/h/bad'),{...command,path:'../../'}))
+ await assertSucceeds(get(node('bob','mediaHost/h')))
+ await assertFails(get(node('third','catalog/h')))
+ await assertFails(get(node('bob','controls/h')))
+ await assertFails(set(node('bob','revoked/alice/session'),serverTimestamp()))
 })
