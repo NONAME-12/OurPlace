@@ -9,8 +9,8 @@ android {
         applicationId "app.ourplace.together"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20002
-        versionName "2.0.0-rc.1"
+        versionCode 20003
+        versionName "2.0.0-rc.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -47,6 +47,11 @@ export class Youtube {
         onAutoplayBlocked: () => {
           this.blocked = true
         },
+        // Safari only lets a tap inside the YouTube frame start sound. Once
+        // the person taps the video there, the block is over.
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) this.blocked = false
+        },
         onError: (e) =>
           this.fail(
             'YouTube не разрешил воспроизведение (код ' +

@@ -437,6 +437,7 @@ export class Cinema {
     if (this.youtube?.ready && this.youtube.player!.getVolume() !== Math.round(r.prefs.film * 100))
       this.youtube.player!.setVolume(Math.round(r.prefs.film * 100))
     if (this.youtube?.blocked) this.blocked = true
+    else if (this.blocked && this.youtube?.ready && !this.youtube.blocked) this.blocked = false
     const now = r.now(),
       newState = this.applied !== s.rev
     const goal = Math.min(this.duration || Infinity, expected(s, now))

@@ -5,6 +5,9 @@ export type Title = {
   size: number
   mp4: boolean
   codec: string
+  // Codec string of an 8-bit H.264 stream. Stays on the host: the catalog
+  // rules do not accept it and viewers do not need it.
+  avc?: string
   video: number
   duration: number
   width: number
@@ -13,6 +16,7 @@ export type Title = {
   subs?: Track[]
 }
 export type Mode = 'original' | 'remux' | 'encode'
+export const publicTitle = ({ avc: _avc, ...title }: Title): Title => title
 export interface Cast {
   id: string
   file: string

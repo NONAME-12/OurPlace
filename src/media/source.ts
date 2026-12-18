@@ -51,6 +51,14 @@ export class Receiver {
   get managed() {
     return !!this.api?.managed
   }
+  // Safari says when it has enough: ManagedMediaSource.streaming turns false.
+  // The viewer then reports a full buffer so the host stops sending.
+  get saturated() {
+    return this.managed && (this.ms as MediaSource & { streaming?: boolean }).streaming === false
+  }
+  get full() {
+    return this.bytes >= this.limit * 0.82 || this.saturated
+  }
   get bytes() {
     return this.ledger.reduce((sum, r) => sum + r.size, 0)
   }

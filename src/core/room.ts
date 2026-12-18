@@ -451,7 +451,7 @@ export class Room {
     const fg = event?.type !== 'pagehide' && document.visibilityState === 'visible'
     if (fg === this.fgSent) return
     this.fgSent = fg
-    // Written on its own: a database still on the 2.0.0-rc.1 rules rejects
+    // Written on its own: a database still on the rc.1 rules rejects
     // the field, and then only this write fails. Pushes keep arriving.
     void update(roomRef('presence/' + this.uid + '/' + this.sid), { fg }).catch(() => {
       this.fgRejected = true

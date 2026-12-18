@@ -12,7 +12,7 @@ import type { Room } from '../core/room'
 import { expected, errorText } from '../core/model'
 import { Wire, type Seat } from './wire'
 import { sourceFor } from './feed'
-import { chooseMode, type Title, type Cast, type Command } from './types'
+import { chooseMode, publicTitle, type Title, type Cast, type Command } from './types'
 
 export class MediaServer {
   readonly id = crypto.randomUUID()
@@ -97,7 +97,10 @@ export class MediaServer {
       if (this.state && !next.has(this.state.file)) await this.stop()
       if (!this.started || JSON.stringify([...this.items.values()]) !== JSON.stringify(items)) {
         this.items = next
-        await set(this.ref('catalog'), Object.fromEntries(next))
+        await set(
+          this.ref('catalog'),
+          Object.fromEntries([...next].map(([key, title]) => [key, publicTitle(title)])),
+        )
         this.started = false
       }
       this.skipped = skipped

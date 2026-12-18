@@ -18,7 +18,7 @@ widget.build_configurations.each do |c|
     'INFOPLIST_FILE' => 'Presence/Info.plist',
     'CODE_SIGN_ENTITLEMENTS' => 'Presence/Presence.entitlements',
     'SWIFT_VERSION' => '5.0',
-    'CURRENT_PROJECT_VERSION' => '20002',
+    'CURRENT_PROJECT_VERSION' => '20003',
     'MARKETING_VERSION' => '2.0.0',
     'APPLICATION_EXTENSION_API_ONLY' => 'YES',
     'SKIP_INSTALL' => 'YES',

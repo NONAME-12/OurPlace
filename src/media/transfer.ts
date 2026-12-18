@@ -151,7 +151,7 @@ export class Transfer {
       time: pos,
       ready,
       bytes: this.received,
-      full: !!this.receiver && this.receiver.bytes >= this.receiver.limit * 0.82,
+      full: !!this.receiver?.full,
       ended: this.ended,
     })
   }
@@ -192,7 +192,7 @@ export class Transfer {
             this.send('ack', {
               seq: a.head.seq,
               ahead: this.buffer,
-              full: receiver.bytes >= receiver.limit * 0.82,
+              full: receiver.full,
             })
           })
           .catch((e) => {

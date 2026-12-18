@@ -1,6 +1,6 @@
 {
   "name": "ourplace",
-  "version": "2.0.0-rc.1",
+  "version": "2.0.0-rc.2",
   "description": "Приватная комната для звонков и совместного просмотра",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "mobile:sync": "npm run build && cap sync",
     "android:lab": "node scripts/android-lab.mjs",
     "test:android": "node tests/android.mjs",
-    "test:host": "node --test tests/host.test.mjs",
+    "test:host": "node --experimental-transform-types --test tests/host.test.mjs tests/fmp4.test.mjs",
     "test:iphone": "node --test tests/iphone.test.mjs",
     "local": "node scripts/local.mjs",
     "demo": "vite --mode demo",

@@ -1,10 +1,12 @@
-import { IndexedMp4 } from '../media/indexed-mp4'
 import type { Manifest, Segment } from '../media/protocol'
 import type { Feed } from '../media/transfer'
+import { fragmentTime, readInit, type InitInfo } from './fmp4'
 import type { Title, Cast } from './types'
 const bridge = window.ourPlaceHost!
 export async function sourceFor(f: Title, c: Cast): Promise<{ source: Feed; manifest: Manifest }> {
   if (c.mode === 'original') {
+    // MP4Box is loaded only on the Host, never in the viewers' bundle.
+    const { IndexedMp4 } = await import('../media/indexed-mp4')
     const index = new IndexedMp4({
       size: f.size,
       slice: (begin, end) => ({
@@ -21,7 +23,11 @@ export async function sourceFor(f: Title, c: Cast): Promise<{ source: Feed; mani
     }
   }
   // One pull-based FFmpeg pipe per viewer. No intermediate film on disk.
-  const mime = 'video/mp4; codecs="avc1.640028' + (f.audio?.length ? ', mp4a.40.2' : '') + '"'
+  // A copied stream keeps its real profile and level; a converted one is
+  // High profile from libx264.
+  const video =
+    c.mode === 'remux' && f.avc ? f.avc : f.height > 1088 ? 'avc1.640033' : 'avc1.640028'
+  const mime = 'video/mp4; codecs="' + video + (f.audio?.length ? ', mp4a.40.2' : '') + '"'
   const manifest: Manifest = {
     tracks: [{ id: 1, mime, kind: 'video' }],
     size: f.size,
@@ -32,6 +38,8 @@ export async function sourceFor(f: Title, c: Cast): Promise<{ source: Feed; mani
   let token = '',
     init = true,
     position = 0,
+    offset = 0,
+    info: InitInfo | null = null,
     epoch = 0
   const close = () => {
     epoch++
@@ -51,17 +59,25 @@ export async function sourceFor(f: Title, c: Cast): Promise<{ source: Feed; mani
         }
         token = id
         init = true
-        position = time
+        info = null
+        position = offset = time
         manifest.offset = time
       },
       async next(): Promise<Segment | null> {
         const data = await bridge.next(token)
         if (!data) return null
-        const start = position
-        if (!init) position += 2
-        const result = { init, track: 1, start, end: position, bytes: new Uint8Array(data).buffer }
-        init = false
-        return result
+        const bytes = new Uint8Array(data)
+        if (init) {
+          init = false
+          info = readInit(bytes)
+          return { init: true, track: 1, start: position, end: position, bytes: bytes.buffer }
+        }
+        // Real fragment times from tfdt/trun; two seconds if they are missing.
+        const time = info && fragmentTime(bytes, info)
+        const start = time ? offset + time.start : position
+        const end = time && time.end > time.start ? offset + time.end : start + 2
+        position = end
+        return { init: false, track: 1, start, end, bytes: bytes.buffer }
       },
       close,
     },

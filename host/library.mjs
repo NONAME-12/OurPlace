@@ -23,6 +23,35 @@ const track = (t) => ({
   codec: t.codec_name || '?',
   label: [t.tags?.language, t.tags?.title, t.codec_name].filter(Boolean).join(' · ').slice(0, 90),
 })
+// Browsers decode 8-bit 4:2:0 H.264 only. 10-bit and 4:2:2 files (common in
+// anime releases) still say h264, so label them differently: the client and
+// the stream check then pick conversion instead of a copy that cannot play.
+export function videoCodec(v) {
+  if (v.codec_name !== 'h264') return String(v.codec_name || '?').slice(0, 64)
+  const pix = String(v.pix_fmt || ''),
+    profile = String(v.profile || '')
+  if (/10|12/.test(profile) || /p1[02]/.test(pix)) return 'h264 10 бит'
+  if (/422/.test(profile + pix)) return 'h264 4:2:2'
+  if (/444/.test(profile + pix)) return 'h264 4:4:4'
+  if (pix && !/^(yuv420p|yuvj420p|nv12)$/.test(pix)) return ('h264 ' + pix).slice(0, 64)
+  return 'h264'
+}
+// RFC 6381 codec string of an 8-bit H.264 stream, for the browser to check.
+export function avcString(v) {
+  const profile = String(v.profile || '')
+  const head =
+    profile === 'Constrained Baseline'
+      ? '42E0'
+      : profile === 'Baseline'
+        ? '4200'
+        : profile === 'Main'
+          ? '4D40'
+          : profile === 'Extended'
+            ? '5800'
+            : '6400'
+  const level = Number.isInteger(v.level) && v.level > 0 && v.level < 256 ? v.level : 40
+  return 'avc1.' + head + level.toString(16).padStart(2, '0').toUpperCase()
+}
 function id(path, info) {
   return createHash('sha256')
     .update(path + '\0' + info.size + '\0' + info.mtimeMs)
@@ -89,7 +118,8 @@ export class Library {
                 duration: +format.duration,
                 width: v.width,
                 height: v.height,
-                codec: v.codec_name,
+                codec: videoCodec(v),
+                ...(v.codec_name === 'h264' ? { avc: avcString(v) } : {}),
                 video: v.index,
                 audio,
                 subs,
@@ -220,6 +250,8 @@ export class Library {
       args.push(
         '-c:v',
         'libx264',
+        '-profile:v',
+        'high',
         '-pix_fmt',
         'yuv420p',
         '-preset',
@@ -286,20 +318,37 @@ export class Library {
 }
 // Pull one complete init or moof + mdat at a time. Backpressure reaches the
 // FFmpeg pipe while the receiver waits for its MSE quota or the next ACK.
-async function* fragments(stdout, finished) {
-  let bytes = Buffer.alloc(0),
+// Chunks are joined once per box, not on every pipe read.
+export async function* fragments(stdout, finished) {
+  let chunks = [],
+    total = 0,
     parts = []
+  const take = (n) => {
+    let out
+    if (chunks[0].length >= n) {
+      out = chunks[0].subarray(0, n)
+      chunks[0] = chunks[0].subarray(n)
+      if (!chunks[0].length) chunks.shift()
+    } else {
+      const all = Buffer.concat(chunks, total)
+      out = all.subarray(0, n)
+      chunks = all.length > n ? [all.subarray(n)] : []
+    }
+    total -= n
+    return out
+  }
   for await (const chunk of stdout) {
-    bytes = Buffer.concat([bytes, chunk])
-    while (bytes.length >= 8) {
-      const length = bytes.readUInt32BE(0)
-      const name = bytes.toString('ascii', 4, 8)
+    chunks.push(chunk)
+    total += chunk.length
+    while (total >= 8) {
+      const head = chunks[0].length >= 8 ? chunks[0] : Buffer.concat(chunks, 8)
+      const length = head.readUInt32BE(0)
+      const name = head.toString('ascii', 4, 8)
       if (length < 8 || length > 16 * 1024 ** 2) throw Error('Слишком большой фрагмент')
-      if (bytes.length < length) break
-      parts.push(bytes.subarray(0, length))
-      bytes = bytes.subarray(length)
+      if (total < length) break
+      parts.push(take(length))
       if (name === 'moov' || name === 'mdat') {
-        yield Buffer.concat(parts)
+        yield parts.length === 1 ? parts[0] : Buffer.concat(parts)
         parts = []
       }
     }

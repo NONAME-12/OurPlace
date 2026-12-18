@@ -178,7 +178,10 @@ export function TheaterRoom({
               )}
             </div>
           )}
-          {engine?.blocked && (
+          {engine?.blocked && m?.kind === 'youtube' && (
+            <p className="unlock-hint">Коснитесь видео, чтобы запустить звук</p>
+          )}
+          {engine?.blocked && m?.kind !== 'youtube' && (
             <button
               className="unlock primary"
               onClick={() => {

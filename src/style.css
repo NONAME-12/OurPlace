@@ -1068,6 +1068,19 @@ dialog header,
 .unlock {
   z-index: 1;
 }
+.unlock-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  background: rgb(17 17 24 / 82%);
+  pointer-events: none;
+  z-index: 1;
+  font-size: 0.85rem;
+}
 .sound-unlock {
   position: fixed;
   left: 50%;
