@@ -363,6 +363,11 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
         </div>
         <dl className="stats">
           {Object.entries({
+            Видеопоток: mse()?.managed
+              ? 'ManagedMediaSource (iPhone)'
+              : mse()
+                ? 'MediaSource'
+                : 'недоступен',
             Звонок: r.voice?.link.stats.state || 'нет связи',
             'Маршрут звонка': r.voice?.link.stats.path || '—',
             'Канал фильма': r.peers?.link.stats.state || 'нет связи',

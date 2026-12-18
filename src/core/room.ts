@@ -274,6 +274,8 @@ export class Room {
     }
     document.addEventListener('visibilitychange', this.syncForeground)
     window.addEventListener('pagehide', this.syncForeground)
+    window.addEventListener('focus', this.syncSoon)
+    window.addEventListener('blur', this.syncSoon)
     listen('availability', (v) => {
       this.availability = v || {}
     })
@@ -446,9 +448,15 @@ export class Room {
     this.reconcile()
     this.changed()
   }
+  // Focus moves settle after the event, for example into an iframe.
+  private syncSoon = () => setTimeout(() => this.syncForeground(), 60)
   private syncForeground = (event?: Event) => {
     if (!this.online || !this.registered || this.closed || this.fgRejected) return
-    const fg = event?.type !== 'pagehide' && document.visibilityState === 'visible'
+    // On a desktop a visible window behind another app does not count: the
+    // person is elsewhere and should still get the push on the phone. Focus
+    // inside the YouTube frame still counts as this document's focus.
+    const fg =
+      event?.type !== 'pagehide' && document.visibilityState === 'visible' && document.hasFocus()
     if (fg === this.fgSent) return
     this.fgSent = fg
     // Written on its own: a database still on the rc.1 rules rejects
@@ -575,6 +583,8 @@ export class Room {
     this.registered = false
     document.removeEventListener('visibilitychange', this.syncForeground)
     window.removeEventListener('pagehide', this.syncForeground)
+    window.removeEventListener('focus', this.syncSoon)
+    window.removeEventListener('blur', this.syncSoon)
     for (const s of this.subs) s()
     this.leave()
     this.peers?.close()
