@@ -65,7 +65,6 @@ self.addEventListener('push', (event) =>
       await self.registration.showNotification(id ? titles[kind] : 'OurPlace', {
         body: 'Открыть OurPlace',
         icon: new URL('icon-192.png', root).href,
-        badge: new URL('icon-192.png', root).href,
         tag: kind === 'invite' && id ? id : kind,
         data: { id, to },
       })

@@ -102,7 +102,8 @@ export class Receiver {
       return false
     }
     this.ledger = this.ledger.filter((s) => s.track !== track || !gone(s.end))
-    if (!this.gapReported && lostAhead(removed, this.video.currentTime)) {
+    // Before the first frame currentTime is not the playhead yet.
+    if (!this.gapReported && this.video.readyState >= 2 && lostAhead(removed, this.video.currentTime)) {
       this.gapReported = true
       this.onGap?.(this.video.currentTime)
     }

@@ -78,17 +78,28 @@ export class Cinema {
     }
     video.addEventListener('pause', this.nativePause)
     video.addEventListener('play', this.nativePlay)
+    video.addEventListener('webkitbeginfullscreen', this.fullscreenChange)
+    video.addEventListener('webkitendfullscreen', this.fullscreenChange)
+  }
+  // Entering or leaving the native player may pause the element by itself.
+  // Such pauses are not the person's choice and are resumed by the tick.
+  private switched = 0
+  private fullscreenChange = () => {
+    this.switched = performance.now()
   }
   // In the native iPhone player the user pauses with its own buttons. Turn
   // that into a shared command instead of fighting it on the next tick.
   private own = 0
   private nativePause = () => {
-    if (performance.now() - this.own < 700 || this.video.ended || !inFullscreen(this.video)) return
+    const now = performance.now()
+    if (now - this.own < 700 || now - this.switched < 1200) return
+    if (this.video.ended || !inFullscreen(this.video)) return
     if (this.room.clock && !this.room.clock.paused)
       void this.control('pause').catch((e) => this.fail(errorText(e)))
   }
   private nativePlay = () => {
-    if (performance.now() - this.own < 700 || !inFullscreen(this.video)) return
+    const now = performance.now()
+    if (now - this.own < 700 || now - this.switched < 1200 || !inFullscreen(this.video)) return
     if (this.room.clock?.paused) void this.control('play').catch((e) => this.fail(errorText(e)))
   }
   private lastSignal = ''
@@ -569,5 +580,7 @@ export class Cinema {
     this.video.onended = null
     this.video.removeEventListener('pause', this.nativePause)
     this.video.removeEventListener('play', this.nativePlay)
+    this.video.removeEventListener('webkitbeginfullscreen', this.fullscreenChange)
+    this.video.removeEventListener('webkitendfullscreen', this.fullscreenChange)
   }
 }
