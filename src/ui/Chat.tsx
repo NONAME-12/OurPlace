@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { push, remove, serverTimestamp, update } from 'firebase/database'
-import { Check, ChevronUp, MessageCircle, Pencil, Send, Trash2, X } from 'lucide-react'
+import { Check, ChevronUp, MessageCircle, Pencil, Send, Smile, Trash2, X } from 'lucide-react'
 import { roomRef } from '../core/config'
 import { errorText } from '../core/model'
 import type { Room } from '../core/room'
 import { Avatar, fmtTime, useRows } from './common'
+import { bigEmoji, linkify } from '../core/text'
+const EMOJI = [
+  '❤️', '🥰', '😘', '😊', '😂', '🤣', '😍', '🥺',
+  '😭', '😴', '🤗', '😏', '👍', '🙏', '🔥', '✨',
+  '🎬', '🍿', '🎮', '🌙', '☕', '🍕', '💜', '🫶',
+]
 function MessageBody({ text }: { text: string }) {
   return (
     <>
-      {text.split(/(https?:\/\/[^\s<>"']+)/giu).map((part, i) => {
-        if (!/^https?:\/\//i.test(part)) return part
-        try {
-          const url = new URL(part)
-          if (url.username || url.password) return part
-          return (
-            <a key={i} href={url.href} target="_blank" rel="noopener noreferrer nofollow">
-              {part}
-            </a>
-          )
-        } catch {
-          return part
-        }
-      })}
+      {linkify(text).map((part, i) =>
+        typeof part === 'string' ? (
+          part
+        ) : (
+          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer nofollow">
+            {part.label}
+          </a>
+        ),
+      )}
     </>
   )
 }
@@ -56,7 +57,21 @@ export function Chat({ r, close }: { r: Room; close: () => void }) {
     { rows, error } = useRows<Message>('chat', limit)
   const [draft, setDraft] = useState(''),
     [edit, setEdit] = useState(''),
-    [sending, setSending] = useState(false)
+    [sending, setSending] = useState(false),
+    [palette, setPalette] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  // Insert at the caret and keep the keyboard open: the emoji buttons do not
+  // take focus away from the field.
+  const insert = (emoji: string) => {
+    const el = field.current
+    const start = el?.selectionStart ?? draft.length,
+      end = el?.selectionEnd ?? draft.length
+    const next = (draft.slice(0, start) + emoji + draft.slice(end)).slice(0, 2000)
+    setDraft(next)
+    requestAnimationFrame(() => {
+      if (el && document.activeElement === el) el.setSelectionRange(start + emoji.length, start + emoji.length)
+    })
+  }
   const scroll = useRef<HTMLDivElement>(null),
     bottom = useRef(true)
   useEffect(() => {
@@ -130,7 +145,7 @@ export function Chat({ r, close }: { r: Room; close: () => void }) {
               <strong>{m.author === r.uid ? r.me.name : r.other.name}</strong>
               <time>{fmtTime(m.at)}</time>
             </div>
-            <p>
+            <p className={bigEmoji(m.text) ? 'emoji' : undefined}>
               <MessageBody text={m.text} />
             </p>
             {m.author === r.uid && (
@@ -177,11 +192,38 @@ export function Chat({ r, close }: { r: Room; close: () => void }) {
             Отменить правку
           </button>
         )}
+        {palette && (
+          <div className="emoji-palette" role="group" aria-label="Эмодзи">
+            {EMOJI.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={'Вставить ' + emoji}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => insert(emoji)}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
         <div>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Эмодзи"
+            aria-pressed={palette}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setPalette(!palette)}
+          >
+            <Smile size={18} />
+          </button>
           <input
+            ref={field}
             aria-label="Сообщение"
             placeholder="Сообщение…"
             maxLength={2000}
+            enterKeyHint="send"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />

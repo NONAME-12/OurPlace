@@ -12,6 +12,7 @@ import {
 } from '../src/core/model.ts'
 import { Assembly, pack, validHead, validManifest, MAX_SEGMENT } from '../src/media/protocol.ts'
 import { lostAhead, mse, mseMissing, unsupported } from '../src/media/mse.ts'
+import { bigEmoji, linkify } from '../src/core/text.ts'
 test('Ровно два разрешенных UID и выбор владельца медиаконтроллера', () => {
   assert.equal(partner({ alice: true, bob: true }, 'alice'), 'bob')
   for (const list of [{ alice: true }, { alice: true, bob: true, c: true }, {}])
@@ -134,4 +135,26 @@ test('iPhone: ManagedMediaSource заменяет отсутствующий Med
   assert.equal(lostAhead(ranges([0, 50.2]), 50), false)
   assert.equal(lostAhead(ranges([0, 10], [55, 90]), 50), true)
   assert.equal(lostAhead(undefined, 50), false)
+})
+
+test('Чат: ссылки без хвостовой пунктуации, www-адреса и крупные эмодзи', () => {
+  assert.deepEqual(linkify('смотри https://youtu.be/abc, класс!'), [
+    'смотри ',
+    { href: 'https://youtu.be/abc', label: 'https://youtu.be/abc' },
+    ',',
+    ' класс!',
+  ])
+  assert.deepEqual(linkify('www.kinopoisk.ru/film/1.'), [
+    { href: 'https://www.kinopoisk.ru/film/1', label: 'www.kinopoisk.ru/film/1' },
+    '.',
+  ])
+  assert.deepEqual(linkify('https://user:pass@example.com'), ['https://user:pass@example.com'])
+  assert.deepEqual(linkify('javascript:alert(1)'), ['javascript:alert(1)'])
+  assert.equal(bigEmoji('❤️'), true)
+  assert.equal(bigEmoji('🥰🥰🥰'), true)
+  assert.equal(bigEmoji('👍🏽'), true)
+  assert.equal(bigEmoji('🇰🇿'), true)
+  assert.equal(bigEmoji('😂😂😂😂'), false)
+  assert.equal(bigEmoji('ок 👍'), false)
+  assert.equal(bigEmoji('123'), false)
 })

@@ -764,6 +764,10 @@ dialog header,
   overflow-wrap: anywhere;
   color: var(--text);
 }
+.message p.emoji {
+  font-size: 2.1rem;
+  line-height: 1.25;
+}
 .msg-actions {
   justify-content: end;
 }
@@ -801,6 +805,32 @@ dialog header,
   border: 0;
   padding: 7px;
   min-height: 32px;
+}
+.composer > div > button.icon {
+  background: transparent;
+  color: var(--muted);
+}
+.emoji-palette {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 6px;
+  background: #14141d;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.composer .emoji-palette button {
+  background: transparent;
+  font-size: 1.35rem;
+  line-height: 1;
+  min-height: 40px;
+  padding: 4px;
+  border-radius: 8px;
+}
+.composer .emoji-palette button:hover,
+.composer .emoji-palette button:focus-visible {
+  background: #24212e;
 }
 .callbar {
   grid-area: foot;
