@@ -42,6 +42,7 @@ type WebkitVideo = HTMLVideoElement & {
 type WebkitDocument = Document & {
   webkitFullscreenElement?: Element | null
   webkitExitFullscreen?: () => void
+  webkitFullscreenEnabled?: boolean
 }
 export function inFullscreen(video?: HTMLVideoElement | null) {
   const d = document as WebkitDocument
@@ -58,8 +59,9 @@ export async function toggleFullscreen(frame: HTMLElement | null, video: HTMLVid
   if (d.fullscreenElement) return d.exitFullscreen()
   if (d.webkitFullscreenElement) return d.webkitExitFullscreen?.()
   const el = frame as WebkitElement | null
-  if (el?.requestFullscreen) return el.requestFullscreen()
-  if (el?.webkitRequestFullscreen) return el.webkitRequestFullscreen()
+  // iPhone reports page fullscreen as disabled even where the methods exist.
+  if (d.fullscreenEnabled && el?.requestFullscreen) return el.requestFullscreen()
+  if (d.webkitFullscreenEnabled && el?.webkitRequestFullscreen) return el.webkitRequestFullscreen()
   const v = video as WebkitVideo | null
   if (v?.webkitEnterFullscreen) {
     if (!v.readyState) throw Error('Дождитесь начала воспроизведения')
