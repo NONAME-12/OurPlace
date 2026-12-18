@@ -8,6 +8,7 @@ import { MediaServer } from '../host/server'
 import { Viewer } from '../host/viewer'
 import { chooseMode, newestHost, type Beacon, type Cast, type Title, type Command } from '../host/types'
 import { Logo } from './common'
+import { toggleFullscreen, unlockMedia, volumeIsFixed } from '../core/device'
 
 function useData<T>(path: string) {
   const [data, setData] = useState<{ path: string; value: T }>()
@@ -244,6 +245,7 @@ export function RemoteLibrary({
                 <button
                   className="primary"
                   onClick={async () => {
+                    unlockMedia(video.current)
                     if (!r.primary) await r.take('playAt')
                     setWatch(state.id)
                   }}
@@ -253,7 +255,13 @@ export function RemoteLibrary({
               </div>
             )}
             {viewer?.blocked && (
-              <button className="unlock primary" onClick={() => viewer.play()}>
+              <button
+                className="unlock primary"
+                onClick={() => {
+                  unlockMedia(video.current)
+                  viewer.play()
+                }}
+              >
                 Включить воспроизведение
               </button>
             )}
@@ -305,18 +313,31 @@ export function RemoteLibrary({
           </p>
           {canPlay && (
             <div className="option-line">
-              <label className="inline">
-                Звук фильма
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step=".01"
-                  value={r.prefs.film}
-                  onChange={(e) => r.pref('film', +e.target.value)}
-                />
-              </label>
-              <button onClick={() => void video.current?.requestFullscreen?.()}>На весь экран</button>
+              {volumeIsFixed() ? (
+                <span className="inline muted">Громкость кнопками телефона</span>
+              ) : (
+                <label className="inline">
+                  Звук фильма
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step=".01"
+                    value={r.prefs.film}
+                    onChange={(e) => r.pref('film', +e.target.value)}
+                  />
+                </label>
+              )}
+              <button
+                onClick={() => {
+                  const v = video.current
+                  void toggleFullscreen(v?.parentElement ?? null, v).catch((e) =>
+                    r.notice(errorText(e)),
+                  )
+                }}
+              >
+                На весь экран
+              </button>
               <button onClick={() => setWatch('')}>Отключить плеер</button>
             </div>
           )}

@@ -41,6 +41,7 @@ import { GamePage } from './ui/Game'
 import { ContinueWatching, HomePlans, Library } from './ui/Library'
 import { Invitations, InviteCard, InviteDialog } from './ui/Invites'
 import { Settings } from './ui/Settings'
+import { audioContext } from './core/device'
 
 const nav = [
   ['home', 'Вместе', House],
@@ -196,7 +197,7 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     )
       return
     lastSound.current = incoming.id
-    const audio = new AudioContext()
+    const audio = audioContext()
     const tone = audio.createOscillator(),
       volume = audio.createGain()
     tone.frequency.value = 660
@@ -205,13 +206,11 @@ function Shell({ r, logout }: { r: Room; logout: () => void }) {
     tone.connect(volume)
     volume.connect(audio.destination)
     tone.onended = () => {
-      void audio.close()
+      tone.disconnect()
+      volume.disconnect()
     }
     tone.start()
     tone.stop(audio.currentTime + 0.45)
-    return () => {
-      if (audio.state !== 'closed') void audio.close()
-    }
   }, [r, pending, incoming?.id, r.primary, r.me.dnd, r.prefs.sound])
   const outgoing = r.invites[r.uid]
   const navLink = ([id, label, Icon]: (typeof nav)[number]) => (

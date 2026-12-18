@@ -11,6 +11,7 @@ import {
   ttl,
 } from '../src/core/model.ts'
 import { Assembly, pack, validHead, validManifest, MAX_SEGMENT } from '../src/media/protocol.ts'
+import { lostAhead, mse, mseMissing, unsupported } from '../src/media/mse.ts'
 test('Ровно два разрешенных UID и выбор владельца медиаконтроллера', () => {
   assert.equal(partner({ alice: true, bob: true }, 'alice'), 'bob')
   for (const list of [{ alice: true }, { alice: true, bob: true, c: true }, {}])
@@ -106,4 +107,31 @@ test('Просроченная сессия исключается, роли г�
   assert.equal(device(a, 'voiceAt'), 'phone')
   assert.equal(device(a, 'playAt'), 'viewer')
   assert.ok(!a.old)
+})
+
+test('iPhone: ManagedMediaSource заменяет отсутствующий MediaSource', () => {
+  class Classic {
+    static isTypeSupported = (m) => m.includes('avc1')
+  }
+  class Managed {
+    static isTypeSupported = (m) => !m.includes('hev1')
+  }
+  assert.deepEqual(mse({ MediaSource: Classic, ManagedMediaSource: Managed }), {
+    Source: Classic,
+    managed: false,
+  })
+  assert.deepEqual(mse({ ManagedMediaSource: Managed }), { Source: Managed, managed: true })
+  assert.equal(mse({}), null)
+  assert.equal(unsupported(['video/mp4; codecs="avc1.640028"'], {}), mseMissing)
+  assert.equal(unsupported(['video/mp4; codecs="avc1.640028"'], { ManagedMediaSource: Managed }), '')
+  assert.match(unsupported(['video/mp4; codecs="hev1.1.6.L93.B0"'], { ManagedMediaSource: Managed }), /кодек/)
+  const ranges = (...pairs) => ({
+    length: pairs.length,
+    start: (i) => pairs[i][0],
+    end: (i) => pairs[i][1],
+  })
+  assert.equal(lostAhead(ranges([0, 40]), 50), false)
+  assert.equal(lostAhead(ranges([0, 50.2]), 50), false)
+  assert.equal(lostAhead(ranges([0, 10], [55, 90]), 50), true)
+  assert.equal(lostAhead(undefined, 50), false)
 })

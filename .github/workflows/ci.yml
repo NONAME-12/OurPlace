@@ -38,6 +38,7 @@ jobs:
       - run: npm run test:host
       - run: xvfb-run -a npm run test:e2e
       - run: npm run test:media
+      - run: npm run test:iphone
       - run: npm run build
         env:
           VITE_BASE_PATH: /OurPlace/

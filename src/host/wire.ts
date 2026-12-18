@@ -14,6 +14,7 @@ export class Wire {
   rtt = 0
   onSubtitles?: (text: string) => void
   onLost?: () => void
+  onRefill?: (position: number) => void
   private handles: Unsubscribe[] = []
   private timer?: ReturnType<typeof setInterval>
   private closed = false
@@ -43,7 +44,13 @@ export class Wire {
         return r.voice
       },
     }
-    this.transfer = new Transfer(this.transport, video, fail, () => {})
+    this.transfer = new Transfer(
+      this.transport,
+      video,
+      fail,
+      () => {},
+      (position) => this.onRefill?.(position),
+    )
   }
   update(c: Cast) {
     this.transport.clock = c

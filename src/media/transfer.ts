@@ -78,6 +78,9 @@ export class Transfer {
     private video: HTMLVideoElement,
     private fail: (error: string) => void,
     private command: (action: string, value: number) => void,
+    // The viewer lost buffered media it still needs (iPhone eviction) and
+    // asks to restart the stream from its position.
+    private refill: (value: number) => void = () => {},
   ) {}
   private send(type: string, data: object = {}) {
     if (this.dc?.readyState === 'open')
@@ -237,15 +240,18 @@ export class Transfer {
           Number.isFinite(m.value)
         )
           this.command(m.action, m.value)
+        else if (m.type === 'refill' && Number.isFinite(m.value) && m.value >= 0) this.refill(m.value)
       } else if (this.requestKey) {
         if (m.type === 'manifest' && validManifest(m.manifest) && !this.receiver) {
           this.manifest = m.manifest
-          if (!window.MediaSource) throw Error('Media Source Extensions недоступны')
           const receiver = (this.receiver = new Receiver(
             this.video,
             m.manifest,
             () => this.room.prefs.behind,
           ))
+          receiver.onGap = (value) => {
+            if (receiver === this.receiver) this.send('refill', { value })
+          }
           void receiver
             .open()
             .then(() => {

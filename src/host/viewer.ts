@@ -74,7 +74,10 @@ export class Viewer {
   play() {
     this.blocked = false
     void this.video.play().catch((e) => {
-      if (e.name === 'NotAllowedError') this.blocked = true
+      if (e.name === 'NotAllowedError') {
+        this.blocked = true
+        this.r.changed()
+      }
     })
   }
   private tick() {
@@ -114,6 +117,23 @@ export class Viewer {
       }
       if (v.paused && !v.ended) this.play()
     }
+    this.notify(goal)
+  }
+  private lastSignal = ''
+  // Re-render the app only when something on the player card changes.
+  private notify(goal: number) {
+    const w = this.wire
+    const signal = [
+      this.message,
+      this.blocked,
+      this.error,
+      Math.floor(goal),
+      w?.status,
+      Math.round((w?.transfer.buffer || 0) * 2),
+      Math.round((w?.transfer.throughput || 0) * 2),
+    ].join('|')
+    if (signal === this.lastSignal) return
+    this.lastSignal = signal
     this.r.changed()
   }
   close() {

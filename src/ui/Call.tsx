@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   HeadphoneOff,
   Headphones,
@@ -13,20 +13,25 @@ import {
 import type { Room } from '../core/room'
 import { errorText } from '../core/model'
 import { Avatar } from './common'
+import { audioContext } from '../core/device'
 export function Stream({
   stream,
   muted = false,
   volume = 1,
   sink = '',
   label,
+  onBlocked,
 }: {
   stream?: MediaStream
   muted?: boolean
   volume?: number
   sink?: string
   label: string
+  // Hidden elements hand the retry to a visible button elsewhere.
+  onBlocked?: (retry: () => Promise<void>) => void
 }) {
   const ref = useRef<HTMLVideoElement>(null)
+  const [blocked, setBlocked] = useState(false)
   useEffect(() => {
     const el = ref.current!
     el.srcObject = stream || null
@@ -36,16 +41,46 @@ export function Stream({
   }, [stream])
   useEffect(() => {
     const el = ref.current!
+    setBlocked(false)
+    // Safari may refuse to start a partner's sound without a tap when this
+    // device does not capture anything itself. Offer a button instead of
+    // staying silent.
+    if (stream && !muted)
+      void el.play().catch((e) => {
+        if (!(e instanceof DOMException) || e.name !== 'NotAllowedError') return
+        if (onBlocked) onBlocked(() => el.play())
+        else setBlocked(true)
+      })
+  }, [stream, muted, onBlocked])
+  useEffect(() => {
+    const el = ref.current!
     el.volume = volume
     if ('setSinkId' in el) void el.setSinkId(sink).catch(() => {})
   }, [volume, sink])
-  return <video ref={ref} aria-label={label} autoPlay playsInline muted={muted} />
+  return (
+    <>
+      <video ref={ref} aria-label={label} autoPlay playsInline muted={muted} />
+      {blocked && (
+        <button
+          className="unlock primary"
+          onClick={() => {
+            void ref.current
+              ?.play()
+              .then(() => setBlocked(false))
+              .catch(() => {})
+          }}
+        >
+          Включить звук
+        </button>
+      )}
+    </>
+  )
 }
 function Level({ r }: { r: Room }) {
   const [level, setLevel] = useState(0)
   useEffect(() => {
     if (!r.flags.mic || !r.streams.local.getAudioTracks().length) return
-    const ctx = new AudioContext(),
+    const ctx = audioContext(),
       analyser = ctx.createAnalyser()
     const source = ctx.createMediaStreamSource(r.streams.local)
     source.connect(analyser)
@@ -72,7 +107,7 @@ function Level({ r }: { r: Room }) {
         r.publishFlags()
       }
       source.disconnect()
-      void ctx.close()
+      analyser.disconnect()
     }
   }, [r, r.flags.mic])
   return (
@@ -193,26 +228,57 @@ export function Cameras({ r }: { r: Room }) {
   )
 }
 export function RemoteAudio({ r }: { r: Room }) {
+  const retries = useRef(new Set<() => Promise<void>>())
+  const [blocked, setBlocked] = useState(false)
+  const onBlocked = useCallback((retry: () => Promise<void>) => {
+    retries.current.add(retry)
+    setBlocked(true)
+  }, [])
+  const live = r.flags.joined && !!r.remote?.joined
+  useEffect(() => {
+    if (!live) {
+      retries.current.clear()
+      setBlocked(false)
+    }
+  }, [live])
   return (
-    <div hidden>
-      {r.flags.joined && r.remote?.joined && (
-        <>
-          <Stream
-            stream={r.voice?.link.remoteStreams.local}
-            muted={r.deafen}
-            volume={r.prefs.voice}
-            sink={r.prefs.output}
-            label="Звук партнера"
-          />
-          <Stream
-            stream={r.voice?.link.remoteStreams.screen}
-            muted={r.deafen || !r.remote.screenAudio}
-            volume={r.prefs.voice}
-            sink={r.prefs.output}
-            label="Звук экрана"
-          />
-        </>
+    <>
+      <div hidden>
+        {live && (
+          <>
+            <Stream
+              stream={r.voice?.link.remoteStreams.local}
+              muted={r.deafen}
+              volume={r.prefs.voice}
+              sink={r.prefs.output}
+              label="Звук партнера"
+              onBlocked={onBlocked}
+            />
+            <Stream
+              stream={r.voice?.link.remoteStreams.screen}
+              muted={r.deafen || !r.remote?.screenAudio}
+              volume={r.prefs.voice}
+              sink={r.prefs.output}
+              label="Звук экрана"
+              onBlocked={onBlocked}
+            />
+          </>
+        )}
+      </div>
+      {blocked && live && (
+        <button
+          className="sound-unlock primary"
+          onClick={() => {
+            const pending = [...retries.current]
+            retries.current.clear()
+            setBlocked(false)
+            for (const retry of pending) void retry().catch(() => {})
+          }}
+        >
+          <Headphones size={16} />
+          Включить звук партнёра
+        </button>
       )}
-    </div>
+    </>
   )
 }

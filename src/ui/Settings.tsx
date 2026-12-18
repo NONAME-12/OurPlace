@@ -9,6 +9,8 @@ import { pushAvailable, subscribe, unsubscribe } from '../core/push'
 import { errorText } from '../core/model'
 import type { Room } from '../core/room'
 import type { Cinema } from '../media/cinema'
+import { mse } from '../media/mse'
+import { volumeIsFixed } from '../core/device'
 export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null; logout: () => void }) {
   const [name, setName] = useState(r.me.name),
     [avatar, setAvatar] = useState(r.me.avatar),
@@ -40,7 +42,7 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
     browser:
       navigator.userAgent.match(/(?:Chrome|Firefox|Version|Edg)\/[\d.]+/g)?.join(' ') || 'unknown',
     secure: isSecureContext,
-    mse: !!window.MediaSource,
+    mse: mse()?.managed ? 'managed' : !!mse(),
     mic: !!navigator.mediaDevices?.getUserMedia,
     screen: !!navigator.mediaDevices?.getDisplayMedia,
     online: r.online,
@@ -178,17 +180,21 @@ export function Settings({ r, engine, logout }: { r: Room; engine: Cinema | null
               </select>
             </label>
           ))}
-          <label>
-            Громкость партнера · {Math.round(r.prefs.voice * 100)}%
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step=".01"
-              value={r.prefs.voice}
-              onChange={(e) => r.pref('voice', +e.target.value)}
-            />
-          </label>
+          {volumeIsFixed() ? (
+            <p className="muted">На iPhone громкость партнёра меняется кнопками телефона.</p>
+          ) : (
+            <label>
+              Громкость партнера · {Math.round(r.prefs.voice * 100)}%
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step=".01"
+                value={r.prefs.voice}
+                onChange={(e) => r.pref('voice', +e.target.value)}
+              />
+            </label>
+          )}
         </div>
       </section>
       <section className="section">

@@ -1,4 +1,5 @@
 import type { Manifest, Segment, Head } from './protocol'
+import { lostAhead, mse, mseMissing, unsupported, type BufferedChange } from './mse'
 export class Source {
   private worker = new Worker(new URL('./index.worker.ts', import.meta.url), { type: 'module' })
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
@@ -36,12 +37,20 @@ export class Source {
 }
 
 export class Receiver {
-  private ms = new MediaSource()
-  private url = URL.createObjectURL(this.ms)
+  private api = mse()
+  private ms: MediaSource
+  private url: string
   private buffers = new Map<number, SourceBuffer>()
   private ledger: { track: number; end: number; size: number }[] = []
   private alive = new AbortController()
-  private quota = matchMedia('(max-width: 760px)').matches ? 64 : 128
+  // iPhone keeps less in memory and may evict on its own, so start smaller.
+  private quota = this.api?.managed ? 48 : matchMedia('(max-width: 760px)').matches ? 64 : 128
+  private gapReported = false
+  // Called once when the browser itself dropped media after the playhead.
+  onGap?: (time: number) => void
+  get managed() {
+    return !!this.api?.managed
+  }
   get bytes() {
     return this.ledger.reduce((sum, r) => sum + r.size, 0)
   }
@@ -52,10 +61,16 @@ export class Receiver {
     private video: HTMLVideoElement,
     private manifest: Manifest,
     private behind: () => number,
-  ) {}
+  ) {
+    if (!this.api) throw Error(mseMissing)
+    this.ms = new this.api.Source()
+    this.url = URL.createObjectURL(this.ms)
+  }
   async open() {
-    if (this.manifest.tracks.some((t) => !MediaSource.isTypeSupported(t.mime)))
-      throw Error('Браузер зрителя не поддерживает кодек фильма')
+    const reason = unsupported(this.manifest.tracks.map((t) => t.mime))
+    if (reason) throw Error(reason)
+    // ManagedMediaSource never fires sourceopen while AirPlay is possible.
+    if (this.managed) this.video.disableRemotePlayback = true
     const opened = this.event(this.ms, 'sourceopen')
     this.video.src = this.url
     await opened
@@ -63,7 +78,25 @@ export class Receiver {
     for (const t of this.manifest.tracks) {
       const buffer = this.ms.addSourceBuffer(t.mime)
       if (this.manifest.offset) buffer.timestampOffset = this.manifest.offset
+      if (this.managed)
+        buffer.addEventListener('bufferedchange', (e) => this.evicted(t.id, e as BufferedChange), {
+          signal: this.alive.signal,
+        })
       this.buffers.set(t.id, buffer)
+    }
+  }
+  private evicted(track: number, e: BufferedChange) {
+    const removed = e.removedRanges
+    if (!removed?.length) return
+    const gone = (end: number) => {
+      for (let i = 0; i < removed.length; i++)
+        if (end > removed.start(i) && end <= removed.end(i) + 0.05) return true
+      return false
+    }
+    this.ledger = this.ledger.filter((s) => s.track !== track || !gone(s.end))
+    if (!this.gapReported && lostAhead(removed, this.video.currentTime)) {
+      this.gapReported = true
+      this.onGap?.(this.video.currentTime)
     }
   }
   private event(target: EventTarget, name: string) {

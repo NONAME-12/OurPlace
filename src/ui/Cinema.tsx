@@ -18,6 +18,7 @@ import { useLocation } from 'react-router-dom'
 import type { Room } from '../core/room'
 import { errorText, timecode } from '../core/model'
 import { Cinema } from '../media/cinema'
+import { toggleFullscreen, unlockMedia, volumeIsFixed } from '../core/device'
 import { Modal } from './common'
 import { HistoryList, Library } from './Library'
 export function TheaterRoom({
@@ -164,7 +165,13 @@ export function TheaterRoom({
                   : 'Откройте видеофайл или добавьте ссылку.'}
               </p>
               {active && (
-                <button className="primary" onClick={() => engine?.ready()}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    unlockMedia(video.current)
+                    engine?.ready()
+                  }}
+                >
                   <Play size={16} />
                   Готов к просмотру
                 </button>
@@ -172,7 +179,13 @@ export function TheaterRoom({
             </div>
           )}
           {engine?.blocked && (
-            <button className="unlock primary" onClick={() => engine.ready()}>
+            <button
+              className="unlock primary"
+              onClick={() => {
+                unlockMedia(video.current)
+                engine.ready()
+              }}
+            >
               Нажмите для запуска
             </button>
           )}
@@ -212,8 +225,10 @@ export function TheaterRoom({
             className="icon"
             title="Полный экран"
             onClick={() => {
-              if (document.fullscreenElement) void document.exitFullscreen()
-              else void frame.current?.requestFullscreen().catch((e) => r.notice(errorText(e)))
+              // Runs synchronously inside the tap, as iPhone requires.
+              void toggleFullscreen(frame.current, m?.kind === 'youtube' ? null : video.current).catch(
+                (e) => r.notice(errorText(e)),
+              )
             }}
           >
             <Maximize size={18} />
@@ -296,19 +311,26 @@ export function TheaterRoom({
             </p>
           )}
           <div className="option-line">
-            <label className="inline">
-              <Volume2 size={16} />
-              Фильм
-              <input
-                type="range"
-                aria-label="Громкость фильма"
-                min="0"
-                max="1"
-                step=".01"
-                value={r.prefs.film}
-                onChange={(e) => r.pref('film', +e.target.value)}
-              />
-            </label>
+            {volumeIsFixed() ? (
+              <span className="inline muted">
+                <Volume2 size={16} />
+                Громкость кнопками телефона
+              </span>
+            ) : (
+              <label className="inline">
+                <Volume2 size={16} />
+                Фильм
+                <input
+                  type="range"
+                  aria-label="Громкость фильма"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={r.prefs.film}
+                  onChange={(e) => r.pref('film', +e.target.value)}
+                />
+              </label>
+            )}
             {m.kind !== 'youtube' && (
               <button className="text-btn" onClick={() => subs.current?.click()}>
                 <Captions size={17} />

@@ -160,6 +160,18 @@ export class MediaServer {
         true,
       )
   }
+  private lastRefill = 0
+  // An iPhone viewer lost buffered media after the playhead. Restart both
+  // viewers from there, rarely and only near the shared position.
+  private refill(position: number) {
+    const s = this.state
+    if (!s || this.closed || Date.now() - this.lastRefill < 15000) return
+    if (Math.abs(position - this.position) > 8) return
+    this.lastRefill = Date.now()
+    this.queue = this.queue
+      .then(() => this.command({ action: 'seek', position, session: s.id }))
+      .catch((e) => this.fail(errorText(e)))
+  }
   private async commit(paused: boolean, pos: number, reason: string, auto: boolean, reset = false) {
     if (!this.state || this.closed) return
     this.state = {
@@ -213,6 +225,7 @@ export class MediaServer {
       const wire = new Wire(this.r, this.id, uid, seat, true, document.createElement('video'), (s) =>
         this.fail(s),
       )
+      wire.onRefill = (position) => this.refill(position)
       this.viewers.set(uid, wire)
       void sourceFor(item, state)
         .then(async ({ source, manifest }) => {

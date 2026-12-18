@@ -11,6 +11,8 @@ import {
 } from '../core/model'
 import type { Room } from '../core/room'
 import { Source } from './source'
+import { unsupported } from './mse'
+import { inFullscreen } from '../core/device'
 import { Transfer } from './transfer'
 import { Youtube } from './youtube'
 export class Cinema {
@@ -53,6 +55,7 @@ export class Cinema {
       (a, v) => {
         void this.control(a, v).catch((e) => this.fail(errorText(e)))
       },
+      (v) => this.refillFrom(v),
     )
     this.timer = setInterval(() => {
       try {
@@ -73,6 +76,53 @@ export class Cinema {
           'Браузер не смог прочитать видео. Проверьте формат, доступ по ссылке и поддержку кодеков.',
         )
     }
+    video.addEventListener('pause', this.nativePause)
+    video.addEventListener('play', this.nativePlay)
+  }
+  // In the native iPhone player the user pauses with its own buttons. Turn
+  // that into a shared command instead of fighting it on the next tick.
+  private own = 0
+  private nativePause = () => {
+    if (performance.now() - this.own < 700 || this.video.ended || !inFullscreen(this.video)) return
+    if (this.room.clock && !this.room.clock.paused)
+      void this.control('pause').catch((e) => this.fail(errorText(e)))
+  }
+  private nativePlay = () => {
+    if (performance.now() - this.own < 700 || !inFullscreen(this.video)) return
+    if (this.room.clock?.paused) void this.control('play').catch((e) => this.fail(errorText(e)))
+  }
+  private lastSignal = ''
+  // The whole app re-renders on room changes, so report only what the
+  // player shows: whole seconds, half-second buffer steps and status.
+  private notify() {
+    const signal = [
+      this.status,
+      this.error,
+      this.blocked,
+      this.consent,
+      this.solo,
+      this.played,
+      Math.floor(this.position),
+      Math.round(this.duration),
+      Math.round(this.elapsedBuffer * 2),
+      Math.round(((this.host ? this.transfer.remote?.bytes : this.transfer.received) || 0) / 5e5),
+      this.room.clock?.rev,
+      !!this.transfer.manifest,
+    ].join('|')
+    if (signal === this.lastSignal) return
+    this.lastSignal = signal
+    this.room.changed()
+  }
+  private lastRefill = 0
+  // An iPhone viewer lost buffered media ahead of the playhead. Restart the
+  // stream for both from that point, at most every 15 s and only near the
+  // host's own position, so the request cannot be used as a remote control.
+  private refillFrom(value: number) {
+    if (!this.host || this.movie?.kind !== 'file') return
+    const now = Date.now()
+    if (now - this.lastRefill < 15000 || Math.abs(value - this.position) > 8) return
+    this.lastRefill = now
+    void this.control('seek', value).catch((e) => this.fail(errorText(e)))
   }
   private fail(s: string) {
     this.error = s
@@ -112,6 +162,7 @@ export class Cinema {
     )
   }
   private pauseLocal() {
+    this.own = performance.now()
     if (this.youtube?.ready) this.youtube.player!.pauseVideo()
     else this.video.pause()
   }
@@ -125,6 +176,7 @@ export class Cinema {
       return
     }
     try {
+      this.own = performance.now()
       await this.video.play()
     } catch (e) {
       if (e instanceof DOMException && e.name === 'NotAllowedError') {
@@ -189,11 +241,8 @@ export class Cinema {
       const source = kind === 'file' ? '' : parseSource(String(input), kind === 'youtube')
       const manifest =
         kind === 'file' ? await (fileSource = new Source()).open(input as File) : undefined
-      if (
-        manifest &&
-        (!window.MediaSource || manifest.tracks.some((t) => !MediaSource.isTypeSupported(t.mime)))
-      )
-        throw Error('Кодек недоступен в этом браузере')
+      const reason = manifest && unsupported(manifest.tracks.map((t) => t.mime))
+      if (reason) throw Error(reason)
       const next: Movie = {
         id: crypto.randomUUID(),
         host: this.room.uid,
@@ -509,7 +558,7 @@ export class Cinema {
                       : this.peerReady || (!this.host && ready)
                         ? 'Готово к просмотру'
                         : 'Пауза')
-    r.changed()
+    this.notify()
   }
   close() {
     this.closing = true
@@ -517,5 +566,7 @@ export class Cinema {
     this.teardown()
     this.video.onerror = null
     this.video.onended = null
+    this.video.removeEventListener('pause', this.nativePause)
+    this.video.removeEventListener('play', this.nativePlay)
   }
 }
