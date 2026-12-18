@@ -14,7 +14,7 @@
 | Медиапротокол | 6 успешных, без изменений |
 | FFmpeg и библиотека | 2 успешных. Новый тест читает время фрагментов из tfdt/trun (без разрывов, до 3 с, конец на 13-й секунде), проверяет побайтово новый разбор потока FFmpeg и метки 10-битного H.264 |
 | GitHub Pages | Проверка offline shell, маршрута, scope и отсутствия секретов прошла, 19 ресурсов |
-| Не запускались локально | Эмулятор правил RTDB и Playwright e2e: среда не смогла скачать эмулятор Firebase. Они входят в CI (`ci.yml`) вместе с новым тестом iPhone |
+| GitHub Actions на ветке | [CI](https://github.com/NONAME-12/OurPlace/actions/runs/50231099735): 7 проверок правил RTDB с новым полем, 7 сценариев Playwright e2e с Firebase Emulators, включая Windows Host, медиа, Host, iPhone, Pages — всё успешно. [Платформы](https://github.com/NONAME-12/OurPlace/actions/runs/50231127581): APK, Windows Host с host:check в Electron и сборка iOS с WidgetKit для симулятора — успешно, релиз не создавался |
 | Физический iPhone | Не испытывался. Поведение Safari проверено по документации WebKit и MDN и смоделировано в Chromium. Шаги ручной проверки в [TESTING.md](docs/TESTING.md#iphone) |
 
 **Требует действий владельца:** опубликовать `database.rules.json` (поле `presence/fg`) и Worker. Без новых правил клиенты rc.2 работают, но push приходят и при открытом приложении.
