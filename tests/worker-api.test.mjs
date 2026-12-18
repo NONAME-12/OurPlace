@@ -124,9 +124,9 @@ test('Контроль доступа Worker, подтвержденные UID, 
   }
   await call('third', 'turn-credentials', {}, 403)
   await call('alice', 'turn-credentials', { uid: 'bob' }, 400)
-  await call('alice', 'turn-credentials')
+  for (let i = 0; i < 4; i++) await call('alice', 'turn-credentials')
   await call('alice', 'turn-credentials', {}, 429)
-  assert.equal(turns, 1)
+  assert.equal(turns, 4)
   await call('bob', 'push/subscribe', subscription)
   await call('alice', 'push/unsubscribe', { endpoint }, 403)
   await call('alice', 'push/subscribe', subscription, 403)
@@ -185,6 +185,18 @@ test('Контроль доступа Worker, подтвержденные UID, 
   await call('third', 'native/subscribe', { platform: 'android', token: deviceId, events: {} }, 403)
   await call('alice', 'events/notify', { kind: 'chat', id }, 403)
   values['/rooms/main/chat/' + id] = { author: 'alice', at: Date.now() }
+  // Bob has the app open on screen: no push, and the throttle stays unused.
+  values['/rooms/main/presence'] = {
+    bob: { phone: { beat: Date.now(), since: Date.now(), fg: true, joined: false } },
+  }
+  values['/rooms/main/presence/bob'] = values['/rooms/main/presence'].bob
+  assert.deepEqual(await call('alice', 'events/notify', { kind: 'chat', id }), {
+    queued: 0,
+    active: true,
+  })
+  assert.deepEqual(targets, [])
+  // A foreground flag without a fresh heartbeat belongs to a frozen tab.
+  values['/rooms/main/presence/bob'].phone.beat -= 60000
   assert.equal((await call('alice', 'events/notify', { kind: 'chat', id })).queued, 2)
   assert.deepEqual(targets.sort(), ['android', 'ios'])
   await call('alice', 'events/notify', { kind: 'chat', id }, 429)

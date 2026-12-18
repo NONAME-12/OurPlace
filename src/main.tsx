@@ -3,6 +3,12 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import './style.css'
 createRoot(document.getElementById('root')!).render(<App />)
+// A tapped notification focuses this window and names the place to open.
+const openable = /^\/(home(\?chat=1)?|plans|invites\/[\w-]{16,80})$/
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  const to = event.data?.type === 'ourplace-open' ? String(event.data.to) : ''
+  if (openable.test(to)) location.hash = '#' + to
+})
 if (
   import.meta.env.PROD &&
   !window.ourPlaceHost &&

@@ -28,60 +28,67 @@ self.addEventListener('fetch', (event) => {
     caches.open(cacheName).then(async (cache) => (await cache.match(url)) || fetch(event.request)),
   )
 })
+const titles = {
+  invite: 'Приглашение в комнату',
+  chat: 'Новое сообщение',
+  arrival: 'Партнёр вошёл в комнату',
+  departure: 'Партнёр вышел',
+  waiting: 'Партнёр ждёт вас',
+  plan: 'Скоро встреча',
+}
+const routes = ['/home', '/home?chat=1', '/plans']
+const allowed = (to) => routes.includes(to) || /^\/invites\/[\w-]{16,80}$/.test(to)
+// Safari on iPhone drops the push subscription after three pushes that do not
+// show a notification, so every push shows one. The Worker skips pushes while
+// one of the partner's devices has the app on screen.
 self.addEventListener('push', (event) =>
   event.waitUntil(
     (async () => {
-      const { id, kind = 'invite' } = event.data?.json() || {}
-      const titles = {
-        invite: 'Приглашение в комнату',
-        chat: 'Новое сообщение',
-        arrival: 'Партнёр вошёл в комнату',
-        departure: 'Партнёр вышел',
-        waiting: 'Партнёр ждёт вас',
-        plan: 'Скоро встреча',
+      let data = {}
+      try {
+        data = event.data?.json() || {}
+      } catch {
+        /* show the generic notification */
       }
-      if (!Object.hasOwn(titles, kind)) return
-      if (!/^[\w-]{16,80}$/.test(id)) return
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      if (windows.some((w) => w.visibilityState === 'visible' && w.url.startsWith(root))) return
-      await self.registration.showNotification(titles[kind], {
+      const kind = Object.hasOwn(titles, data.kind) ? data.kind : 'invite'
+      const id = /^[\w-]{16,80}$/.test(data.id) ? data.id : ''
+      const to =
+        kind === 'invite'
+          ? id
+            ? '/invites/' + id
+            : '/home'
+          : kind === 'plan'
+            ? '/plans'
+            : kind === 'chat'
+              ? '/home?chat=1'
+              : '/home'
+      await self.registration.showNotification(id ? titles[kind] : 'OurPlace', {
         body: 'Открыть OurPlace',
         icon: new URL('icon-192.png', root).href,
-        tag: kind === 'invite' ? id : kind,
-        data: {
-          id,
-          to:
-            kind === 'invite'
-              ? ''
-              : kind === 'plan'
-                ? '/plans'
-                : kind === 'chat'
-                  ? '/home?chat=1'
-                  : '/home',
-        },
+        badge: new URL('icon-192.png', root).href,
+        tag: kind === 'invite' && id ? id : kind,
+        data: { id, to },
       })
     })(),
   ),
 )
+// Open the right place in the window that is already running, or start one.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const to = event.notification.data?.to
-  if (['/plans', '/home', '/home?chat=1'].includes(to)) {
-    event.waitUntil(self.clients.openWindow(root + '#' + to))
-    return
-  }
-  const id = event.notification.data?.id
-  if (!/^[\w-]{16,80}$/.test(id)) return
-  const url = root + '#/invites/' + id
+  const data = event.notification.data || {}
+  let to = data.to
+  if (!to && /^[\w-]{16,80}$/.test(data.id || '')) to = '/invites/' + data.id
+  if (!allowed(to)) to = '/home'
   event.waitUntil(
     (async () => {
-      const client = (await self.clients.matchAll({ type: 'window' })).find((c) =>
-        c.url.startsWith(root),
-      )
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const client = windows.find((c) => c.url.startsWith(root))
       if (client) {
-        await client.navigate(url)
-        await client.focus()
-      } else await self.clients.openWindow(url)
+        await client.focus().catch(() => {})
+        client.postMessage({ type: 'ourplace-open', to })
+        return
+      }
+      await self.clients.openWindow(root + '#' + to)
     })(),
   )
 })

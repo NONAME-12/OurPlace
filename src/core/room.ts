@@ -210,6 +210,10 @@ export class Room {
   private keys = { film: '', call: '' }
   private published = false
   private registered = false
+  // Whether this session has the app on screen, stored as presence.fg so the
+  // Worker can skip pushes the user would see in the app anyway.
+  private fgSent: boolean | null = null
+  private fgRejected = false
   private epoch = 0
   private captureEpoch = 0
   private linkEpoch = { film: 0, call: 0 }
@@ -268,6 +272,8 @@ export class Room {
       )
       return
     }
+    document.addEventListener('visibilitychange', this.syncForeground)
+    window.addEventListener('pagehide', this.syncForeground)
     listen('availability', (v) => {
       this.availability = v || {}
     })
@@ -286,6 +292,7 @@ export class Room {
           () => {},
         )
       }
+      this.syncForeground()
       this.sessions = activeSessions(this.raw, this.now())
       this.reconcile()
       this.changed()
@@ -339,6 +346,8 @@ export class Room {
           if (this.closed || e !== this.epoch) return
           this.registered = true
           this.publishFlags()
+          this.fgSent = null
+          this.syncForeground()
         } catch (err) {
           if (!this.closed) this.notice(errorText(err))
         }
@@ -436,6 +445,17 @@ export class Room {
     this.publishFlags()
     this.reconcile()
     this.changed()
+  }
+  private syncForeground = (event?: Event) => {
+    if (!this.online || !this.registered || this.closed || this.fgRejected) return
+    const fg = event?.type !== 'pagehide' && document.visibilityState === 'visible'
+    if (fg === this.fgSent) return
+    this.fgSent = fg
+    // Written on its own: a database still on the 2.0.0-rc.1 rules rejects
+    // the field, and then only this write fails. Pushes keep arriving.
+    void update(roomRef('presence/' + this.uid + '/' + this.sid), { fg }).catch(() => {
+      this.fgRejected = true
+    })
   }
   publishFlags() {
     if (this.online && this.registered)
@@ -553,6 +573,8 @@ export class Room {
     this.closed = true
     this.epoch++
     this.registered = false
+    document.removeEventListener('visibilitychange', this.syncForeground)
+    window.removeEventListener('pagehide', this.syncForeground)
     for (const s of this.subs) s()
     this.leave()
     this.peers?.close()

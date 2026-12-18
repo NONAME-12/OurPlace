@@ -73,6 +73,9 @@
               },
               "speaking": {
                 ".validate": "newData.isBoolean()"
+              },
+              "fg": {
+                ".validate": "newData.isBoolean()"
               }
             }
           }

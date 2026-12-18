@@ -280,6 +280,16 @@ async function deliver(env, uid, other, kind, eventId, ttl) {
     (availability?.state === 'dnd' && (!availability.until || availability.until > Date.now()))
   )
     return { queued: 0 }
+  // A device with the app on screen shows the event itself. Skipping the push
+  // matters on iPhone: Safari revokes a subscription after a few pushes that
+  // end without a visible notification. Stale sessions do not count.
+  const sessions = (await read(env, '/rooms/main/presence/' + other)) || {}
+  if (
+    Object.values(sessions).some(
+      (p) => p?.fg === true && typeof p.beat === 'number' && Date.now() - p.beat < 45000,
+    )
+  )
+    return { queued: 0, active: true }
   await atomic(env, '/workerOnly/lastPush/' + uid + (kind === 'invite' ? '' : '-' + kind), (old) => {
     if (old?.id === eventId || old?.at > Date.now() - (kind === 'invite' ? 60000 : 15000)) deny(429)
     return { id: eventId, at: Date.now() }
@@ -394,9 +404,13 @@ async function route(req, env, path) {
     if (!exact(input, host ? ['client'] : [])) deny(400)
     if (host && (await read(env, '/rooms/main/hostUid')) !== uid) deny(403)
     if (env.ENABLE_TURN !== 'true' || !env.TURN_KEY_ID || !env.TURN_API_TOKEN) deny(503)
-    await atomic(env, '/workerOnly/turnLimits/' + (host ? 'host/' : '') + key, (last) => {
-      if (last && Date.now() - last < 60000) deny(429)
-      return Date.now()
+    // Every device caches its credentials for 40 minutes. Allow a few
+    // requests a minute so a phone and a laptop can start together.
+    await atomic(env, '/workerOnly/turnLimits/' + (host ? 'host/' : '') + key, (old) => {
+      if (!old || typeof old !== 'object' || old.start + 60000 < Date.now())
+        return { start: Date.now(), count: 1 }
+      if (old.count >= 4) deny(429)
+      return { ...old, count: old.count + 1 }
     })
     const r = await fetch(
       'https://rtc.live.cloudflare.com/v1/turn/keys/' +
